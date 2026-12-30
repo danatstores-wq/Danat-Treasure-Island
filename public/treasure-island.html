@@ -732,7 +732,7 @@ async function loadKnightHero(token) {
     });
     const bounds = new THREE.Box3().setFromObject(model);
     const height = Math.max(0.01,bounds.max.y-bounds.min.y);
-    model.scale.setScalar(0.7125/height);
+    model.scale.setScalar(1.5/height);
     const scaled = new THREE.Box3().setFromObject(model);
     model.position.y -= scaled.min.y;
     addKnightEquipment(model);
@@ -1277,7 +1277,7 @@ function buildLevel(num) {
   const farRim = new THREE.Mesh(new THREE.TorusGeometry(29.2,0.65,8,56),beachMat); farRim.rotation.x=Math.PI/2;farRim.position.set(0,-0.08,-85);worldGroup.add(farRim);
   const farGrass=new THREE.Mesh(new THREE.CircleGeometry(25.2,56),new THREE.MeshStandardMaterial({color:0x4f963f,roughness:1}));farGrass.rotation.x=-Math.PI/2;farGrass.position.set(0,0.045,-85);farGrass.receiveShadow=true;worldGroup.add(farGrass);
 
-  for (let i = 0; i < 56 + worldIdx * 6; i++) {
+  for (let i = 0; i < 90 + worldIdx * 8; i++) {
     const angle = rand() * Math.PI * 2, dist = 16 + rand() * 29;
     const tx = Math.cos(angle) * dist, tz = Math.sin(angle) * dist;
     if (Math.abs(tx) < 5 && tz < -9) { i--; continue; }
@@ -1295,7 +1295,7 @@ function buildLevel(num) {
   }
 
   if(!Array.isArray(save.brokenRocks))save.brokenRocks=[];
-  for (let i = 0; i < 32 + worldIdx * 2; i++) {
+  for (let i = 0; i < 58 + worldIdx * 4; i++) {
     const a = rand() * Math.PI * 2, d = 10 + rand() * 33, rx = Math.cos(a) * d, rz = Math.sin(a) * d;
     const rock = new THREE.Group();
     const rockMat = new THREE.MeshStandardMaterial({ color: 0x777d83, roughness: 0.94 });
@@ -1368,15 +1368,18 @@ function spawnCollectible(type, x, z) {
   if (type === 'coin') {
     const coin = new THREE.Group();
     const edge = new THREE.Mesh(new THREE.CylinderGeometry(0.47, 0.47, 0.13, 32), new THREE.MeshStandardMaterial({ color: 0xd69b16, metalness: 0.82, roughness: 0.28 }));
-    // Lay the coin flat on the ground for the angled top-down camera.
+    // Stand the Danat coin upright so its face is visible in the game view.
     edge.castShadow = true; coin.add(edge);
     const texture = new THREE.TextureLoader().load('./images/treasure-island/danat-coin.png');
     texture.colorSpace = THREE.SRGBColorSpace;
-    const faceMaterial = new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide, depthWrite: false });
-    const topFace = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.88), faceMaterial);
-    topFace.rotation.x = -Math.PI / 2; topFace.position.y = 0.071; coin.add(topFace);
-    const bottomFace = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.88), faceMaterial);
-    bottomFace.rotation.x = -Math.PI / 2; bottomFace.position.y = -0.071; coin.add(bottomFace);
+    const faceMaterial = new THREE.MeshBasicMaterial({ color: 0xf5c542, map: texture, side: THREE.DoubleSide });
+    const fallbackFace = new THREE.MeshBasicMaterial({ color: 0xf5c542, side: THREE.DoubleSide });
+    const frontFace = new THREE.Mesh(new THREE.CircleGeometry(0.44, 32), faceMaterial);
+    frontFace.position.z = 0.071; coin.add(frontFace);
+    const backFace = new THREE.Mesh(new THREE.CircleGeometry(0.44, 32), fallbackFace);
+    backFace.position.z = -0.071; backFace.rotation.y = Math.PI; coin.add(backFace);
+    coin.rotation.z = Math.PI / 2;
+    coin.scale.setScalar(1.2);
     coin.traverse(part => { if (part.isMesh) part.castShadow = true; });
     m = coin;
   } else {

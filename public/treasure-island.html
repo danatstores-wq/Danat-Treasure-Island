@@ -1397,6 +1397,8 @@ function spawnCollectible(type, x, z) {
     frontFace.position.z = 0.071; coin.add(frontFace);
     const backFace = new THREE.Mesh(new THREE.CircleGeometry(0.44, 32), fallbackFace);
     backFace.position.z = -0.071; backFace.rotation.y = Math.PI; coin.add(backFace);
+    // Lay the coin flat so its Danat logo face points upward and is readable.
+    coin.rotation.x = -Math.PI / 2;
     coin.scale.setScalar(1.2);
     coin.traverse(part => { if (part.isMesh) part.castShadow = true; });
     m = coin;
@@ -1405,7 +1407,7 @@ function spawnCollectible(type, x, z) {
     const mat = type === 'gem' ? new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.4 }) : new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.6 });
     m = new THREE.Mesh(geo, mat); m.castShadow = true;
   }
-  m.position.set(x, type === 'coin' ? 0.18 : 1.1, z); worldGroup.add(m);
+  m.position.set(x, type === 'coin' ? 0.1 : 1.1, z); worldGroup.add(m);
   collectibles.push({ type, mesh: m, x, z, got: false });
 }
 
@@ -1847,8 +1849,10 @@ function animate(now) {
 
     for (const c of collectibles) {
       if (c.got) continue;
-      // Keep the coin upright: rotating around world Y tips the disc flat. Only hover it.
-      c.mesh.position.y = 1.1 + Math.sin(now * 0.004 + c.x) * 0.2;
+      // Coins rest flat with the Danat logo facing upward; gems and artifacts hover higher.
+      c.mesh.position.y = c.type === 'coin'
+        ? 0.1 + Math.sin(now * 0.004 + c.x) * 0.035
+        : 1.1 + Math.sin(now * 0.004 + c.x) * 0.2;
       if (Math.hypot(player.position.x - c.x, player.position.z - c.z) < 1.65) {
         c.got = true; c.mesh.visible = false; audio.coin();
         if (c.type === 'coin') save.coins += 10; else if (c.type === 'gem') save.gems += 1; else { levelArtifacts++; save.artifacts += 1; showToast(`Artifact ${levelArtifacts}/${levelArtifactsTotal}!`); }

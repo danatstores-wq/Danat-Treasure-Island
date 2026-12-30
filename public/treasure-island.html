@@ -754,6 +754,19 @@ async function loadKnightHero(token) {
       else if(n === 'attack') { const action=heroMixer.clipAction(clip); action.setLoop(THREE.LoopOnce,1); action.clampWhenFinished=true; heroActions.attack=action; }
     }
     heroRightArm=model.getObjectByName('upperarm_R') || model.getObjectByName('UpperArm_R') || null;
+    // Store the skeleton's neutral limb poses for a smooth, consistent gait.
+    model.userData.gaitBones = [];
+    model.traverse(o => {
+      if (!o.isBone) return;
+      const n=o.name.toLowerCase();
+      const side = /left|_l\b|\.l\b/.test(n) ? -1 : /right|_r\b|\.r\b/.test(n) ? 1 : 0;
+      if (!side) return;
+      const kind = /thigh|upleg|upperleg|hip/.test(n) ? 'thigh'
+        : /calf|shin|lowerleg|leg/.test(n) ? 'shin'
+        : /upperarm|arm/.test(n) ? 'arm'
+        : /forearm/.test(n) ? 'forearm' : '';
+      if (kind) model.userData.gaitBones.push({bone:o,side,kind,base:o.rotation.x});
+    });
     heroModelLoaded=true; setHeroMotion('idle');
   } catch(error) { console.error('Knight model failed to load; keeping fallback hero.',error); }
 }
@@ -1787,7 +1800,23 @@ function animate(now) {
     pState.walkPhase += dt * (isRunning ? 7.7 : 5.04) * (actualSpeed > 0.18 ? 1 : 0);
     const swing = Math.sin(pState.walkPhase) * (isRunning ? 0.78 : 0.48);
     if (!heroModelLoaded) { armL.rotation.x = THREE.MathUtils.damp(armL.rotation.x, swing, 10, dt); armR.rotation.x = THREE.MathUtils.damp(armR.rotation.x, -swing, 10, dt); legL.rotation.x = THREE.MathUtils.damp(legL.rotation.x, -swing, 10, dt); legR.rotation.x = THREE.MathUtils.damp(legR.rotation.x, swing, 10, dt); }
-    else if (heroMixer) { setHeroMotion(attackMotion > 0 ? 'attack' : (actualSpeed > 0.25 ? (isRunning ? 'run' : 'walk') : 'idle')); heroMixer.update(dt); }
+    else if (heroMixer) {
+      const moving = actualSpeed > 0.25;
+      const model = player.children[0];
+      const gaitBones = model?.userData?.gaitBones || [];
+      // Use the authored idle/attack clips, but replace the stiff locomotion
+      // cycle with a continuous alternating human stride on the actual skeleton.
+      setHeroMotion(attackMotion > 0 ? 'attack' : 'idle');
+      heroMixer.update(dt);
+      const phase = pState.walkPhase;
+      const amount = isRunning ? 0.72 : 0.48;
+      for (const item of gaitBones) {
+        const wave = moving ? Math.sin(phase) * amount * item.side : 0;
+        const factor = item.kind === 'thigh' ? 1 : item.kind === 'shin' ? -0.62 : item.kind === 'arm' ? -0.82 : 0.32;
+        const target = item.base + wave * factor;
+        item.bone.rotation.x = THREE.MathUtils.damp(item.bone.rotation.x,target,moving?16:9,dt);
+      }
+    }
     if (attackMotion > 0) {
       const progress = 1 - attackMotion / 0.42;
       const swingAngle = Math.sin(progress * Math.PI) * 1.95;
@@ -1818,7 +1847,8 @@ function animate(now) {
 
     for (const c of collectibles) {
       if (c.got) continue;
-      c.mesh.rotation.y += dt * 2.4; c.mesh.position.y = 1.1 + Math.sin(now * 0.004 + c.x) * 0.2;
+      // Keep the coin upright: rotating around world Y tips the disc flat. Only hover it.
+      c.mesh.position.y = 1.1 + Math.sin(now * 0.004 + c.x) * 0.2;
       if (Math.hypot(player.position.x - c.x, player.position.z - c.z) < 1.65) {
         c.got = true; c.mesh.visible = false; audio.coin();
         if (c.type === 'coin') save.coins += 10; else if (c.type === 'gem') save.gems += 1; else { levelArtifacts++; save.artifacts += 1; showToast(`Artifact ${levelArtifacts}/${levelArtifactsTotal}!`); }

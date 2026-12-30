@@ -1,0 +1,1831 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Treasure Island – The Lost Kingdom</title>
+<style>
+  :root {
+    --gold: #f5c542;
+    --gold-dark: #c9971c;
+    --bg-dark: rgba(12, 18, 28, 0.88);
+    --panel: rgba(18, 28, 42, 0.94);
+    --text: #f4f6f8;
+    --muted: #9fb0c7;
+    --accent: #38bdf8;
+    --danger: #ef4444;
+    --success: #22c55e;
+  }
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; touch-action: none; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0a1420; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: var(--text); }
+  #game-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+  /* HUD */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; display: none; }
+  .hud-top { display: flex; justify-content: space-between; align-items: flex-start; padding: 12px 16px; gap: 10px; }
+  .hud-card { background: var(--bg-dark); border: 1px solid rgba(245, 197, 66, 0.35); border-radius: 12px; padding: 8px 14px; backdrop-filter: blur(8px); pointer-events: auto; box-shadow: 0 6px 20px rgba(0,0,0,0.35); }
+  .hud-title { font-weight: 800; font-size: 13px; color: var(--gold); letter-spacing: 0.4px; }
+  .hud-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .stats-row { display: flex; gap: 12px; align-items: center; font-size: 14px; font-weight: 700; margin-top: 4px; }
+  .hp-bar { width: 120px; height: 10px; background: rgba(255,255,255,0.12); border-radius: 99px; overflow: hidden; margin-top: 4px; }
+  .hp-fill { height: 100%; background: linear-gradient(90deg, #ef4444, #f97316); width: 100%; transition: width 0.2s; }
+  .stamina-fill { height:100%; width:100%; background:linear-gradient(90deg,#0ea5e9,#22c55e); transition:width .2s; }
+  .meter-wrap { display:flex; align-items:center; gap:7px; margin-top:5px; font-size:10px; font-weight:800; color:#e5e7eb; }
+  .meter-wrap .hp-bar { margin-top:0; width:130px; height:9px; }
+  .hud-actions { display: flex; gap: 8px; pointer-events: auto; }
+  .icon-btn { background: var(--bg-dark); color: var(--text); border: 1px solid rgba(255,255,255,0.2); border-radius: 10px; padding: 8px 12px; font-weight: 700; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+  .icon-btn:active { transform: scale(0.95); }
+  .hud-icon { font-size: 17px; line-height: 1; }
+  .hud-label { line-height: 1.1; }
+  @media (max-width: 620px) {
+    .hud-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: max(7px, env(safe-area-inset-top)) 8px 0; }
+    .hud-card { width: 100%; min-width: 0; padding: 6px 9px; border-radius: 10px; }
+    .hud-title { font-size: 11px; }
+    .hud-sub { font-size: 10px; margin-top: 1px; }
+    .stats-row { flex-wrap: wrap; column-gap: 9px; row-gap: 2px; font-size: 11px; margin-top: 3px; }
+    .meter-wrap { gap: 5px; margin-top: 3px; font-size: 9px; }
+    .meter-wrap .hp-bar { flex: 1 1 48px; min-width: 48px; max-width: 130px; height: 7px; }
+    .hud-actions { width: 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+    .icon-btn { min-width: 0; width: 100%; min-height: 39px; padding: 6px 2px; border-radius: 9px; flex-direction: column; gap: 3px; font-size: 10px; }
+    .hud-icon { font-size: 16px; }
+    .hud-label { font-size: 10px; }
+  }
+  @media (max-width: 360px) {
+    .hud-top { padding-left: 6px; padding-right: 6px; gap: 5px; }
+    .hud-card { padding: 5px 7px; }
+    .stats-row { column-gap: 7px; font-size: 10px; }
+    .icon-btn { min-height: 36px; }
+    .hud-label { font-size: 9px; }
+  }
+
+  /* Toast */
+  #toast { position: fixed; top: 82px; left: 50%; transform: translateX(-50%); background: rgba(12,18,28,0.92); border: 1px solid var(--gold); color: var(--gold); padding: 8px 16px; border-radius: 99px; font-weight: 700; font-size: 13px; z-index: 30; opacity: 0; pointer-events: none; transition: opacity 0.25s; text-align: center; max-width: 90vw; }
+  #toast.show { opacity: 1; }
+
+  /* Mobile Controls */
+  #mobile-controls { position: fixed; inset: 0; pointer-events: none; z-index: 12; display: none; }
+  .action-pad { position: fixed; bottom: 26px; right: 26px; display: grid; grid-template-columns: 64px 64px; gap: 12px; pointer-events: auto; }
+  .pad-btn { width: 64px; height: 64px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.3); background: rgba(15,23,42,0.72); color: #fff; font-weight: 800; font-size: 12px; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(6px); }
+  .pad-btn:active, .pad-btn.active { background: rgba(245,197,66,0.85); color: #111; transform: scale(0.94); }
+  .pad-jump { grid-column: 2; background: rgba(56,189,248,0.45); }
+
+  /* Overlays / Menus */
+  .overlay { position: fixed; inset: 0; background: radial-gradient(circle at center, rgba(16,32,52,0.84), rgba(6,10,18,0.96)); display: flex; align-items: center; justify-content: center; z-index: 40; padding: 16px; }
+  .overlay.hidden { display: none; }
+  .modal { background: var(--panel); border: 1px solid rgba(245,197,66,0.4); border-radius: 18px; padding: 22px; width: 100%; max-width: 680px; max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.6); }
+  .modal:has(.archipelago-layout) { max-width: 1120px; }
+  .modal h1 { margin: 0 0 6px; font-size: clamp(22px, 4vw, 34px); color: var(--gold); text-align: center; }
+  .modal h2 { margin: 0 0 12px; font-size: 20px; color: var(--gold); }
+  .subtitle { text-align: center; color: var(--muted); margin-bottom: 18px; font-size: 14px; }
+  .btn-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+  .btn { background: linear-gradient(135deg, #f5c542, #c9971c); color: #111827; border: none; border-radius: 12px; padding: 12px 16px; font-weight: 800; font-size: 14px; cursor: pointer; transition: transform 0.12s, filter 0.12s; }
+  .btn:hover { filter: brightness(1.08); }
+  .btn:active { transform: scale(0.97); }
+  .btn.secondary { background: rgba(255,255,255,0.1); color: var(--text); border: 1px solid rgba(255,255,255,0.2); }
+  .btn.danger { background: var(--danger); color: #fff; }
+  .world-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .world-card { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); border-radius: 12px; padding: 12px; cursor: pointer; }
+  .world-card:hover { border-color: var(--gold); }
+  .lvl-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 14px; }
+  .lvl-btn { padding: 10px 4px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.08); color: var(--text); font-weight: 700; cursor: pointer; text-align: center; }
+  .lvl-btn.done { background: rgba(34,197,94,0.28); border-color: var(--success); }
+  .lvl-btn.current { border-color: var(--gold); color: var(--gold); }
+  .row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.08); gap: 12px; }
+  .inv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .inv-item { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; padding: 12px; text-align: center; }
+  .inv-val { font-size: 20px; font-weight: 800; color: var(--gold); margin-top: 4px; }
+  .puzzle-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  .hint-text { font-size: 13px; color: var(--muted); line-height: 1.5; }
+  input[type="range"] { accent-color: var(--gold); }
+  select { background: #0f172a; color: #fff; border: 1px solid rgba(255,255,255,0.25); padding: 6px 10px; border-radius: 8px; }
+  .modal-footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+  .hero-select-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+  .hero-card { position:relative; overflow:hidden; min-height:270px; padding:14px; border:2px solid rgba(255,255,255,.16); border-radius:16px; background:linear-gradient(160deg,rgba(30,41,59,.96),rgba(15,23,42,.98)); color:#fff; text-align:center; cursor:pointer; transition:transform .18s,border-color .18s,box-shadow .18s; }
+  .hero-card:hover,.hero-card:focus-visible { transform:translateY(-3px); border-color:var(--gold); box-shadow:0 10px 30px rgba(0,0,0,.35); outline:none; }
+  .hero-art { height:155px; display:flex; align-items:center; justify-content:center; font-size:88px; text-shadow:0 8px 22px rgba(0,0,0,.55); }
+  .hero-card.knight .hero-art { background:radial-gradient(ellipse at 50% 75%,rgba(56,189,248,.35),transparent 65%); }
+  .hero-card.mystic .hero-art { background:radial-gradient(ellipse at 50% 75%,rgba(52,211,153,.32),transparent 65%); }
+  .hero-card h3 { color:var(--gold); margin:8px 0 5px; font-size:18px; }
+  .hero-card p { margin:0; color:var(--muted); font-size:12px; line-height:1.45; }
+  .hero-selected { position:absolute; top:10px; right:10px; padding:5px 8px; border-radius:99px; background:rgba(34,197,94,.2); color:#86efac; font-size:11px; font-weight:800; }
+  @media(max-width:520px) { .hero-select-grid { grid-template-columns:1fr; } .hero-card { min-height:220px; } .hero-art { height:105px; font-size:66px; } }
+
+.archipelago-layout{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:14px;align-items:start}
+.archipelago-scroll{overflow-x:auto;border:1px solid rgba(125,211,252,.28);border-radius:16px;background:radial-gradient(ellipse at 50% 45%,#17617a 0%,#10445f 56%,#0b2c45 100%);padding:14px;box-shadow:inset 0 0 34px #061827}
+.archipelago-map{min-width:650px;display:grid;grid-template-columns:repeat(10,minmax(0,1fr));grid-template-rows:repeat(5,76px);gap:5px 4px;position:relative;isolation:isolate}
+.archipelago-map:before{content:"";position:absolute;inset:5% 2%;z-index:-1;opacity:.32;background:repeating-linear-gradient(18deg,transparent 0 37px,#a5e5ed 38px 39px,transparent 40px 75px);mask-image:radial-gradient(ellipse,#000 25%,transparent 78%)}
+.island-node{position:relative;min-width:0;min-height:66px;border:1px solid #8bd1cf66;border-radius:46% 54% 48% 52% / 55% 44% 56% 45%;background:radial-gradient(ellipse at 38% 28%,#b4d68c 0 12%,#63945c 28%,#326747 68%,#1c514b 100%);color:#fff;font-weight:800;cursor:pointer;padding:5px 2px;box-shadow:0 5px 0 #082d3a,0 8px 12px #001a2b99;transform:rotate(var(--tilt,0deg));transition:transform .15s,filter .15s}
+.island-node:nth-child(3n){--tilt:5deg}.island-node:nth-child(4n){--tilt:-6deg}.island-node:active{transform:scale(.94)}
+.island-node span{display:block;font-size:20px;line-height:1.1;filter:drop-shadow(0 2px 2px #123)}
+.island-node small{display:block;font-size:10px;line-height:1.2;text-shadow:0 1px 3px #102}
+.island-node.current{outline:3px solid #f5c542;box-shadow:0 0 0 3px #f5c54255,0 5px 0 #082d3a,0 8px 12px #001a2b99}
+.island-node.done{border-color:#38c78b;background:radial-gradient(ellipse at 38% 28%,#d0e69a 0 12%,#6eaa69 28%,#247b58 70%,#165442 100%)}
+.island-node.selected{filter:brightness(1.3);outline:3px solid #38bdf8;z-index:2}
+.island-node .enemy-badge{position:absolute;right:-2px;top:-4px;font-size:9px;border-radius:10px;background:#8b2525;padding:1px 4px;z-index:2}
+.island-map-detail{border:1px solid rgba(255,255,255,.15);border-radius:14px;padding:14px;background:rgba(8,18,35,.78)}
+.island-map-detail h3{margin:0 0 8px;color:#f5c542}
+.island-map-detail .threat{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.1)}
+.island-enemy-radar{width:min(100%,230px);aspect-ratio:1;border-radius:50%;margin:12px auto;background:radial-gradient(circle,#3f7652 0 42%,#28543f 43% 66%,#16415c 67%);border:5px solid #b7a16a;position:relative;overflow:hidden;box-shadow:inset 0 0 0 2px #ffffff30}
+.island-enemy-radar:after{content:"";position:absolute;left:50%;top:50%;width:5px;height:5px;border-radius:50%;background:#f5c542;transform:translate(-50%,-50%);box-shadow:0 0 0 5px #f5c54244}
+.enemy-radar-dot{position:absolute;width:13px;height:13px;border-radius:50%;transform:translate(-50%,-50%);border:2px solid white;z-index:2}
+.enemy-radar-dot.orc{background:#e45a4f}.enemy-radar-dot.boar{background:#d69a55}
+.island-map-legend{display:flex;flex-wrap:wrap;gap:10px;font-size:11px;opacity:.9;margin:8px 0}
+@media(max-width:760px){.archipelago-layout{grid-template-columns:1fr}.archipelago-map{grid-template-rows:repeat(5,68px)}.island-map-detail{margin-top:4px}}
+
+
+/* Full-screen world map */
+#screen-modal:has(.world-map-modal){padding:0;align-items:stretch;justify-content:stretch;background:rgba(2,12,24,.97)}
+.modal.world-map-modal{width:100%;max-width:none;height:100dvh;max-height:100dvh;border:0;border-radius:0;padding:10px;display:flex;flex-direction:column;overflow:hidden;background:linear-gradient(180deg,#102d43,#071b2b);gap:8px}
+.world-map-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:0 0 auto}
+.world-map-head h2{margin:0;color:#f5c542;font-size:clamp(18px,3vw,28px)}
+.world-map-back{min-width:112px}
+.world-map-sub{margin:0;color:#b9d1df;font-size:12px}
+.world-map-layout{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:10px;min-height:0;flex:1}
+.world-map-ocean{position:relative;min-height:0;overflow:hidden;border:1px solid #5bb5ce66;border-radius:18px;background-color:#07506c;background-image:radial-gradient(ellipse at 15% 20%,#14718a 0,transparent 38%),radial-gradient(ellipse at 78% 76%,#0d6b7c 0,transparent 42%),repeating-linear-gradient(12deg,transparent 0 38px,#9bd9e622 39px 40px,transparent 41px 78px);box-shadow:inset 0 0 55px #001827}
+.world-map-land{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.world-map-continent{position:absolute;opacity:.52;background:radial-gradient(ellipse at 35% 28%,#b6d68a 0 12%,#79a963 34%,#477c4d 68%,#245b48 100%);border:5px solid #c4b184;box-shadow:0 0 0 3px #e4d5a044,0 10px 22px #001a2c88}
+.world-map-continent.c1{width:25%;height:26%;left:4%;top:13%;border-radius:55% 45% 62% 38% / 44% 58% 42% 56%;transform:rotate(-18deg)}
+.world-map-continent.c2{width:27%;height:23%;left:31%;top:5%;border-radius:42% 58% 40% 60% / 57% 43% 57% 43%;transform:rotate(12deg)}
+.world-map-continent.c3{width:25%;height:28%;right:3%;top:14%;border-radius:48% 52% 61% 39% / 53% 38% 62% 47%;transform:rotate(22deg)}
+.world-map-continent.c4{width:29%;height:25%;left:16%;bottom:7%;border-radius:60% 40% 45% 55% / 42% 58% 42% 58%;transform:rotate(9deg)}
+.world-map-continent.c5{width:25%;height:22%;right:5%;bottom:6%;border-radius:42% 58% 40% 60% / 57% 43% 57% 43%;transform:rotate(-16deg)}
+.world-map-node{width:clamp(34px,4.2vw,54px);height:clamp(29px,3.5vw,44px);border-radius:48% 52% 45% 55% / 55% 44% 56% 45%;border:3px solid #d4c18a;background:radial-gradient(ellipse at 35% 25%,#c3e48b 0 12%,#6fa65b 48%,#286449 100%);font-size:12px;box-shadow:0 4px 0 #063847,0 7px 12px #001827aa}
+.world-map-node:after{width:8px;height:8px;right:3px;top:3px}
+.world-map-node.done{background:radial-gradient(ellipse at 35% 25%,#d6efa0,#36a66b 70%,#12604c)}
+.world-map-ocean{background-color:#07506c;background-image:radial-gradient(ellipse at 15% 20%,#14718a 0,transparent 38%),radial-gradient(ellipse at 78% 76%,#0d6b7c 0,transparent 42%),repeating-linear-gradient(12deg,transparent 0 38px,#9bd9e622 39px 40px,transparent 41px 78px),radial-gradient(ellipse at 50% 50%,#0b7890 0,#06435f 80%)}
+.world-map-routes{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:.55}
+.world-map-routes path{fill:none;stroke:#e9d28a;stroke-width:1.4;stroke-dasharray:5 6}
+.world-map-node{position:absolute;transform:translate(-50%,-50%);width:clamp(27px,3.2vw,42px);height:clamp(27px,3.2vw,42px);border-radius:48% 52% 45% 55%;border:2px solid #d4e7c3;background:radial-gradient(circle at 35% 25%,#b8d77c,#4d9853 68%,#24634d);color:#fff;font-size:11px;font-weight:900;text-shadow:0 1px 3px #102;box-shadow:0 3px 0 #063847,0 5px 9px #001827aa;cursor:pointer;padding:0;z-index:2}
+.world-map-node:after{content:"";position:absolute;width:7px;height:7px;border-radius:50%;background:#d9f99d;right:1px;top:1px}
+.world-map-node.current{outline:3px solid #f5c542;box-shadow:0 0 0 5px #f5c54255,0 4px 0 #063847}
+.world-map-node.done{background:radial-gradient(circle at 35% 25%,#d6efa0,#36a66b 70%,#12604c);border-color:#8df0b4}
+.world-map-node.selected{outline:3px solid #38bdf8;filter:brightness(1.25);z-index:4}
+.world-map-node.enemy-heavy:before{content:"⚔";position:absolute;left:-5px;top:-9px;font-size:10px;color:#ffd0a8;text-shadow:0 1px 3px #300}
+.world-map-detail{min-height:0;overflow:auto;border:1px solid #ffffff2b;border-radius:16px;padding:12px;background:#071827dd}
+.world-map-detail h3{margin:0 0 5px;color:#f5c542}
+.world-map-detail .island-enemy-radar{width:min(100%,175px);margin:8px auto}
+.world-map-detail .threat{padding:5px 0}
+.world-map-detail .btn{width:100%;margin-top:8px}
+.world-map-region-label{position:absolute;color:#d4edf4aa;font-size:10px;letter-spacing:1.4px;text-transform:uppercase;pointer-events:none}
+@media(max-width:700px){
+ .modal.world-map-modal{padding:7px;gap:6px}
+ .world-map-layout{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}
+ .world-map-ocean{min-height:0;border-radius:13px}
+ .world-map-detail{max-height:26dvh;padding:8px;display:grid;grid-template-columns:1fr 1fr;column-gap:10px;align-items:center}
+ .world-map-detail h3,.world-map-detail>p,.world-map-detail .island-map-legend,.world-map-detail .btn{grid-column:1/-1}
+ .world-map-detail .island-enemy-radar{display:none}
+ .world-map-detail .threat{font-size:11px}
+ .world-map-node{width:clamp(24px,5.2vw,34px);height:clamp(24px,5.2vw,34px);font-size:9px}
+ .world-map-back{min-width:92px;padding:9px 10px}
+}
+
+
+/* Final world-map sizing: make the archipelago the dominant full-screen view. */
+.world-map-ocean{background-color:#07506c;background-image:radial-gradient(ellipse at 15% 20%,#14718a 0,transparent 38%),radial-gradient(ellipse at 78% 76%,#0d6b7c 0,transparent 42%),repeating-linear-gradient(12deg,transparent 0 38px,#9bd9e622 39px 40px,transparent 41px 78px),radial-gradient(ellipse at 50% 50%,#0b7890 0,#06435f 80%)}
+.world-map-node{width:clamp(34px,4.2vw,54px);height:clamp(29px,3.5vw,44px);border-radius:48% 52% 45% 55% / 55% 44% 56% 45%;border:3px solid #d4c18a;background:radial-gradient(ellipse at 35% 25%,#c3e48b 0 12%,#6fa65b 48%,#286449 100%);font-size:12px;box-shadow:0 4px 0 #063847,0 7px 12px #001827aa}
+.world-map-node:after{width:8px;height:8px;right:3px;top:3px}
+.world-map-node.done{background:radial-gradient(ellipse at 35% 25%,#d6efa0,#36a66b 70%,#12604c)}
+
+/* Corrected world-map shell: the full-screen class belongs to the OUTER modal. */
+#screen-modal:has(.world-map-content){padding:0!important;align-items:stretch!important;justify-content:stretch!important}
+#screen-modal .modal.world-map-modal{position:relative;width:100vw!important;max-width:none!important;height:100vh;height:100dvh;max-height:100vh;max-height:100dvh;margin:0;border:0;border-radius:0;padding:10px;overflow:hidden;display:flex;flex-direction:column;background:linear-gradient(180deg,#102d43,#071b2b)}
+.world-map-content{width:100%;height:100%;min-height:0;display:flex;flex-direction:column;gap:8px}
+.world-map-head{min-height:58px;flex:0 0 auto}
+.world-map-back{min-height:46px;min-width:132px;white-space:nowrap;position:relative;z-index:10}
+.world-map-layout{flex:1;min-height:0;grid-template-columns:minmax(0,1fr) 250px}
+.world-map-ocean{min-height:0;position:relative;overflow:hidden}
+.world-map-node{width:clamp(23px,3.5vw,40px);height:clamp(23px,3.5vw,40px);font-size:clamp(9px,1.2vw,12px)}
+.world-map-routes{opacity:.34}
+.world-map-region-label{z-index:1}
+.hud-exit-btn{border-color:#fca5a5;background:rgba(95,20,25,.94);color:#fff}.hud-exit-btn .hud-label{font-size:9px;letter-spacing:-.2px}
+@media(max-width:700px){
+ #screen-modal .modal.world-map-modal{padding:6px}
+ .world-map-content{gap:6px}
+ .world-map-head{min-height:52px;gap:5px}
+ .world-map-head h2{font-size:15px}
+ .world-map-sub{font-size:10px}
+ .world-map-back{min-width:112px;min-height:44px;padding:7px;font-size:11px}
+ .world-map-layout{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}
+ .world-map-ocean{min-height:0}
+ .world-map-node{width:clamp(21px,7vw,30px);height:clamp(21px,7vw,30px);font-size:9px}
+ .world-map-detail{max-height:22dvh}
+ .hud-actions{grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:4px}
+ .icon-btn{min-height:40px}
+}
+@media(max-width:360px){
+ .world-map-head h2{font-size:13px}
+ .world-map-back{min-width:100px;font-size:10px}
+ .hud-label{font-size:8px}
+}
+
+
+/* Mobile scrolling for the two large kingdom screens: world map and construction. */
+#screen-modal .modal{touch-action:pan-y;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
+#screen-modal .modal *{touch-action:pan-y}
+#screen-modal .modal.world-map-modal{overflow:hidden}
+#screen-modal .world-map-content{flex:1 0 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding-bottom:18px}
+#screen-modal .world-map-layout{flex:0 0 auto}
+@media(max-width:700px){
+/* Keep navigation visible while long map/build panels scroll on mobile. */
+#screen-modal .world-map-content > .world-map-head{
+  position:sticky;top:0;z-index:20;flex:0 0 auto;
+  background:linear-gradient(180deg,#102d43 82%,rgba(16,45,67,.96));
+  padding:8px 6px;border-bottom:1px solid rgba(245,197,66,.24);
+}
+#screen-modal .modal > .world-map-head{
+  position:sticky;top:-22px;z-index:20;
+  margin:-22px -4px 8px;padding:18px 4px 10px;
+  background:var(--panel);border-bottom:1px solid rgba(245,197,66,.24);
+}
+.world-map-enemy-count{
+  position:absolute;right:-8px;top:-8px;min-width:17px;height:17px;
+  display:flex;align-items:center;justify-content:center;padding:0 4px;
+  border:1px solid #ffd1c2;border-radius:99px;background:#9f2633;
+  color:#fff;font-size:9px;font-weight:900;line-height:1;
+  box-shadow:0 2px 5px #001827aa;pointer-events:none;
+}
+.world-map-node.enemy-heavy .world-map-enemy-count{background:#6f1725;border-color:#ffd0a8}
+@media(max-width:700px){
+  #screen-modal .world-map-content > .world-map-head{padding:6px 3px}
+  #screen-modal .modal > .world-map-head{top:-22px;padding-top:16px}
+}
+  #screen-modal .world-map-content{height:100%;max-height:100%;padding-bottom:24px}
+  #screen-modal .world-map-layout{min-height:700px;grid-template-rows:minmax(520px,1fr) auto}
+  #screen-modal .world-map-ocean{min-height:520px}
+  #screen-modal .world-map-detail{max-height:none;min-height:160px}
+  #screen-modal .modal:not(.world-map-modal){max-height:90dvh;overflow-y:auto;touch-action:pan-y;padding-bottom:22px}
+}
+
+</style>
+</head>
+<body>
+
+<canvas id="game-canvas"></canvas>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="hud-top">
+    <div class="hud-card">
+      <div class="hud-title" id="hud-level">Level 1</div>
+      <div class="hud-sub" id="hud-objective">Collect all treasures</div>
+      <div class="stats-row">
+        <span>🪙 <span id="hud-coins">0</span></span>
+        <span>💎 <span id="hud-gems">0</span></span>
+        <span>🗿 <span id="hud-artifacts">0/3</span></span>
+        <span>🪵 <span id="hud-wood">0</span></span>
+        <span>🪨 <span id="hud-stones">0</span></span>
+        <span>🌾 <span id="hud-food">0</span></span>
+      </div>
+      <div class="meter-wrap"><span>❤️ HP</span><div class="hp-bar"><div class="hp-fill" id="hp-fill"></div></div><span id="hp-text">150/150</span></div>
+      <div class="meter-wrap"><span>⚡ STAMINA</span><div class="hp-bar"><div class="stamina-fill" id="stamina-fill"></div></div><span id="stamina-text">100/100</span></div>
+    </div>
+    <div class="hud-actions">
+      <button class="icon-btn" id="btn-hud-inv" title="Inventory" aria-label="Inventory"><span class="hud-icon" aria-hidden="true">🎒</span><span class="hud-label">BAG</span></button>
+      <button class="icon-btn" id="btn-hud-map" title="Island map" aria-label="Island map"><span class="hud-icon" aria-hidden="true">🗺️</span><span class="hud-label">MAP</span></button>
+      <button class="icon-btn" id="btn-hud-kingdom" title="Build kingdom" aria-label="Build kingdom"><span class="hud-icon" aria-hidden="true">🏰</span><span class="hud-label">BUILD</span></button>
+      <button class="icon-btn" id="btn-hud-pause" title="Pause" aria-label="Pause"><span class="hud-icon" aria-hidden="true">⏸️</span><span class="hud-label">PAUSE</span></button>
+      <button class="icon-btn hud-exit-btn" id="btn-hud-exit" title="Exit Treasure Island and return to Danat Quiz" aria-label="Exit Treasure Island and return to Danat Quiz"><span class="hud-icon" aria-hidden="true">↩️</span><span class="hud-label">DANAT QUIZ</span></button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<!-- Mobile Controls -->
+<div id="mobile-controls">
+  <div class="action-pad">
+    <button class="pad-btn" id="btn-sprint">RUN</button>
+    <button class="pad-btn pad-jump" id="btn-jump">JUMP</button>
+  </div>
+</div>
+
+<!-- Main Menu -->
+<div class="overlay" id="screen-menu">
+  <div class="modal">
+    <h1 id="t-title">TREASURE ISLAND</h1>
+    <div class="subtitle" id="t-subtitle">THE LOST KINGDOM • Danat Quiz</div>
+    <div class="btn-grid">
+      <button class="btn" id="btn-continue">Continue Adventure</button>
+      <button class="btn" id="btn-new">New Adventure</button>
+      <button class="btn secondary" id="btn-worlds">World &amp; Level Select</button>
+      <button class="btn secondary" id="btn-inventory">Inventory</button>
+      <button class="btn secondary" id="btn-achievements">Achievements</button>
+      <button class="btn secondary" id="btn-settings">Settings</button>
+      <button class="btn secondary" id="btn-howto">How to Play</button>
+      <button class="btn secondary" id="btn-hero">Choose Hero</button>
+    </div>
+  </div>
+</div>
+
+<!-- Generic Panel Modal -->
+<div class="overlay hidden" id="screen-modal">
+  <div class="modal" id="modal-content"></div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
+import { GLTFLoader } from 'https://unpkg.com/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkeleton } from 'https://unpkg.com/three@0.160.0/examples/jsm/utils/SkeletonUtils.js';
+
+const I18N = {
+  en: {
+    dir: 'ltr', title: 'TREASURE ISLAND', subtitle: 'THE LOST KINGDOM • Danat Quiz',
+    continue: 'Continue Adventure', newGame: 'New Adventure', worlds: 'World & Level Select',
+    inventory: 'Inventory', achievements: 'Achievements', settings: 'Settings', howto: 'How to Play',
+    back: 'Back', close: 'Close', resume: 'Resume', menu: 'Main Menu', next: 'Next Level', retry: 'Retry',
+    pause: 'Paused', victory: 'Level Complete!', defeat: 'Defeated!',
+    coins: 'Gold Coins', gems: 'Diamonds', keys: 'Ancient Keys', artifacts: 'Artifacts',
+    graphics: 'Graphics Quality', music: 'Music Volume', sfx: 'SFX Volume', lang: 'Language',
+    pressAction: 'Press E / ACTION to interact',
+    chooseHero: 'Choose Your Hero', heroKnight: 'The Dragon Knight', heroMystic: 'The Mystic Guardian',
+    heroKnightDesc: 'A fearless island champion in royal leather armor, carrying an enchanted sword.',
+    heroMysticDesc: 'A swift guardian of ancient magic, carrying a glowing emerald staff.',
+    portalLocked: 'Collect remaining artifacts or solve the altar!',
+    controlsText: 'Desktop: WASD / Arrow Keys to move, Shift to sprint, Space to jump, E to interact, Drag mouse to rotate camera. Mobile: Tap the ground to move, tap trees, stones, or monsters to act automatically; tap the bridge marker to build with 12 wood and 8 stones; tap RUN to toggle sprint and use JUMP to jump.'
+  },
+  ar: {
+    dir: 'rtl', title: 'جزيرة الكنز', subtitle: 'المملكة المفقودة • دانت كويز',
+    continue: 'متابعة المغامرة', newGame: 'مغامرة جديدة', worlds: 'العوالم والمراحل',
+    inventory: 'الحقيبة', achievements: 'الإنجازات', settings: 'الإعدادات', howto: 'طريقة اللعب',
+    back: 'رجوع', close: 'إغلاق', resume: 'استئناف', menu: 'القائمة الرئيسية', next: 'المرحلة التالية', retry: 'إعادة المحاولة',
+    pause: 'إيقاف مؤقت', victory: 'اكتملت المرحلة!', defeat: 'لقد هُزمت!',
+    coins: 'عملات ذهبية', gems: 'ألماس', keys: 'مفاتيح قديمة', artifacts: 'قطع أثرية',
+    graphics: 'جودة الرسوميات', music: 'صوت الموسيقى', sfx: 'المؤثرات الصوتية', lang: 'اللغة',
+    pressAction: 'اضغط E أو زر الإجراء للتفاعل',
+    chooseHero: 'اختر بطلك', heroKnight: 'فارس التنين', heroMystic: 'حارسة الأسرار',
+    heroKnightDesc: 'بطل شجاع بدرع جلدي ملكي وسيف مسحور.',
+    heroMysticDesc: 'حارسة سريعة للسحر القديم تحمل عصا زمردية متوهجة.',
+    portalLocked: 'اجمع القطع الأثرية المتبقية أو حل اللغز!',
+    controlsText: 'الكمبيوتر: WASD أو الأسهم للحركة، Shift للركض، Space للقفز، E للتفاعل، اسحب الفأرة لتدوير الكاميرا. الهاتف: المس الأرض للتحرك، والمس الشجرة أو الحجر أو الوحش ليتصرف البطل تلقائياً؛ المس علامة الجسر للبناء عند توفر 12 خشباً و8 أحجار؛ اضغط RUN للركض وJUMP للقفز.'
+  },
+  fr: {
+    dir: 'ltr', title: 'ÎLE AU TRÉSOR', subtitle: 'LE ROYAUME PERDU • Danat Quiz',
+    continue: 'Continuer', newGame: 'Nouvelle Aventure', worlds: 'Mondes & Niveaux',
+    inventory: 'Inventaire', achievements: 'Succès', settings: 'Paramètres', howto: 'Comment Jouer',
+    back: 'Retour', close: 'Fermer', resume: 'Reprendre', menu: 'Menu Principal', next: 'Niveau Suivant', retry: 'Réessayer',
+    pause: 'Pause', victory: 'Niveau Terminé !', defeat: 'Défaite !',
+    coins: 'Pièces d’or', gems: 'Diamants', keys: 'Clés Anciennes', artifacts: 'Artefacts',
+    graphics: 'Qualité Graphique', music: 'Musique', sfx: 'Effets Sonores', lang: 'Langue',
+    pressAction: 'Appuyez sur E / ACTION pour interagir',
+    chooseHero: 'Choisissez votre héros', heroKnight: 'Le Chevalier Dragon', heroMystic: 'La Gardienne Mystique',
+    heroKnightDesc: 'Un champion intrépide en armure de cuir royal, armé d’une épée enchantée.',
+    heroMysticDesc: 'Une gardienne agile de la magie ancienne, munie d’un bâton d’émeraude lumineux.',
+    portalLocked: 'Collectez les artefacts ou résolvez l’autel !',
+    controlsText: 'PC : WASD/Flèches bouger, Shift courir, Espace sauter, E interagir, Glisser souris caméra. Mobile : Touchez le sol pour vous déplacer, ou un arbre, une pierre ou un monstre pour que le héros s’en approche et agisse automatiquement ; touchez le repère du pont pour construire avec 12 bois et 8 pierres ; touchez RUN pour courir et JUMP pour sauter.'
+  }
+};
+
+const WORLDS = [
+  { id: 0, name: 'World 1 – The Lost Beach', ground: 0xd9b97c, tree: 0x2e8b57, sky: 0x5ec8f2, fog: 0x8ad8f5, water: 0x0ea5e9 },
+  { id: 1, name: 'World 2 – The Dark Jungle', ground: 0x3b6e38, tree: 0x1e4d2b, sky: 0x2b5842, fog: 0x34614a, water: 0x0d6b6b },
+  { id: 2, name: 'World 3 – The Pirate Kingdom', ground: 0x8f7354, tree: 0x4d6b3c, sky: 0x6b7f99, fog: 0x7c8ea6, water: 0x1e4f73 },
+  { id: 3, name: 'World 4 – The Ancient Temple', ground: 0xa8946f, tree: 0x6f7f42, sky: 0xd49c6a, fog: 0xc99c72, water: 0x1f6f78 },
+  { id: 4, name: 'World 5 – The Forbidden Kingdom', ground: 0x3d384f, tree: 0x5c3d7a, sky: 0x1d1a36, fog: 0x2a2447, water: 0x312e81 }
+];
+
+const PUZZLES = [
+  { q: 'Ancient Equation: What is 7 × 8?', opts: ['54', '56', '62', '48'], a: 1 },
+  { q: 'Symbol Sequence: 2, 4, 8, 16, ?', opts: ['20', '24', '32', '30'], a: 2 },
+  { q: 'How many worlds guard the Lost Kingdom?', opts: ['3', '4', '5', '6'], a: 2 },
+  { q: 'Temple Lock: 15 + 27 - 12 = ?', opts: ['30', '28', '32', '25'], a: 0 },
+  { q: 'Compass Riddle: Opposite of North-East is?', opts: ['North-West', 'South-East', 'South-West', 'East'], a: 2 }
+];
+
+const NPCS_LINES = [
+  'Explorer: Follow the glowing gold beacons to find the ancient artifacts!',
+  'Captain: Watch out for patrolling pirates and guardians near the ruins.',
+  'Sage: The golden portal only opens once all artifacts and the altar are complete.',
+  'Merchant: Collect diamonds and coins to boost your treasure rank across all 50 levels!'
+];
+
+const SAVE_KEY = 'treasure_island_lost_kingdom_v1';
+const defaultState = {
+  currentLevel: 1, completedLevels: [], coins: 0, gems: 0, keys: 0, artifacts: 0, wood: 0, stones: 0, food: 0, shieldLevel: 0, choppedTrees: [], bridgeLevels: [], achievements: [], kingdomByLevel: {}, fightersByLevel: {}, archersByLevel: {}, cavalryByLevel: {}, researchByLevel: {}, islandConquests: [], tradeRoutesByLevel: {}, tradeRouteProgressByLevel: {},
+  selectedCharacter: null,
+  settings: { lang: 'en', graphics: 'medium', musicVol: 0.4, sfxVol: 0.7 }
+};
+let save = loadSave();
+const requestedLanguage = new URLSearchParams(window.location.search).get('lang');
+if (requestedLanguage && I18N[requestedLanguage]) {
+  save.settings.lang = requestedLanguage;
+  persistSave();
+}
+
+function loadSave() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return structuredClone(defaultState);
+    const parsed = JSON.parse(raw);
+    return { ...structuredClone(defaultState), ...parsed, settings: { ...defaultState.settings, ...(parsed.settings || {}) } };
+  } catch { return structuredClone(defaultState); }
+}
+function persistSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} }
+function t(key) { return (I18N[save.settings.lang] || I18N.en)[key] || key; }
+function applyLang() {
+  const lang = save.settings.lang;
+  document.documentElement.lang = lang;
+  document.documentElement.dir = (I18N[lang] || I18N.en).dir;
+  document.getElementById('t-title').textContent = t('title');
+  document.getElementById('t-subtitle').textContent = t('subtitle');
+  document.getElementById('btn-continue').textContent = t('continue');
+  document.getElementById('btn-new').textContent = t('newGame');
+  document.getElementById('btn-worlds').textContent = t('worlds');
+  document.getElementById('btn-inventory').textContent = t('inventory');
+  document.getElementById('btn-achievements').textContent = t('achievements');
+  document.getElementById('btn-settings').textContent = t('settings');
+  document.getElementById('btn-howto').textContent = t('howto');
+  document.getElementById('btn-hero').textContent = t('chooseHero');
+}
+
+class AudioManager {
+  constructor() { this.ctx = null; this.musicTimer = null; this.stepTimer = null; this.stepMode = null; this.stepToggle = false; this.noiseBuffer = null; }
+  init() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) this.ctx = new AC();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+    if (!this.musicTimer) this.startAmbience();
+  }
+  tone(freq, dur = 0.15, type = 'sine', vol = 0.2) {
+    if (!this.ctx || save.settings.sfxVol <= 0.01) return;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol * save.settings.sfxVol, this.ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + dur);
+    o.connect(g); g.connect(this.ctx.destination);
+    o.start(); o.stop(this.ctx.currentTime + dur);
+  }
+  footstep() {
+    if (!this.ctx || save.settings.sfxVol <= 0.01) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator(), thump = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(this.stepToggle ? 92 : 78, now);
+    osc.frequency.exponentialRampToValueAtTime(42, now + 0.085);
+    thump.gain.setValueAtTime(0.0001, now);
+    thump.gain.exponentialRampToValueAtTime((this.stepToggle ? 0.105 : 0.085) * save.settings.sfxVol, now + 0.012);
+    thump.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+    osc.connect(thump); thump.connect(this.ctx.destination);
+    osc.start(now); osc.stop(now + 0.12);
+    if (!this.noiseBuffer) {
+      const length = Math.floor(this.ctx.sampleRate * 0.055);
+      this.noiseBuffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
+      const data = this.noiseBuffer.getChannelData(0);
+      for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+    }
+    const noise = this.ctx.createBufferSource(), filter = this.ctx.createBiquadFilter(), grit = this.ctx.createGain();
+    noise.buffer = this.noiseBuffer; filter.type = 'lowpass'; filter.frequency.value = 720;
+    grit.gain.setValueAtTime(0.0001, now);
+    grit.gain.exponentialRampToValueAtTime(0.045 * save.settings.sfxVol, now + 0.008);
+    grit.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
+    noise.connect(filter); filter.connect(grit); grit.connect(this.ctx.destination);
+    noise.start(now); noise.stop(now + 0.07);
+    this.stepToggle = !this.stepToggle;
+  }
+  movement(moving, running = false) {
+    if (!moving || !this.ctx || save.settings.sfxVol <= 0.01) { this.stopMovement(); return; }
+    const mode = running ? 'run' : 'walk';
+    if (this.stepMode === mode && this.stepTimer) return;
+    this.stopMovement();
+    this.stepMode = mode;
+    this.footstep();
+    this.stepTimer = setInterval(() => this.footstep(), running ? 265 : 420);
+  }
+  stopMovement() {
+    if (this.stepTimer) clearInterval(this.stepTimer);
+    this.stepTimer = null; this.stepMode = null;
+  }
+  coin() { this.tone(880, 0.1, 'triangle', 0.22); setTimeout(() => this.tone(1320, 0.15, 'triangle', 0.2), 60); }
+  jump() { this.tone(240, 0.14, 'sine', 0.18); }
+  hit() { this.tone(120, 0.22, 'sawtooth', 0.22); }
+  win() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.tone(f, 0.22, 'triangle', 0.25), i * 110)); }
+  startAmbience() {
+    const notes = [220, 261.63, 293.66, 329.63, 392, 329.63];
+    let idx = 0;
+    this.musicTimer = setInterval(() => {
+      if (!this.ctx || !playing || paused || save.settings.musicVol <= 0.01) return;
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = 'sine'; o.frequency.value = notes[idx % notes.length]; idx++;
+      g.gain.setValueAtTime(0.045 * save.settings.musicVol, this.ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 1.1);
+      o.connect(g); g.connect(this.ctx.destination);
+      o.start(); o.stop(this.ctx.currentTime + 1.15);
+    }, 1250);
+  }
+}
+const audio = new AudioManager();
+
+const canvas = document.getElementById('game-canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 300);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x3b4d3b, 0.85));
+const dirLight = new THREE.DirectionalLight(0xfff4d6, 1.35);
+dirLight.position.set(35, 55, 25);
+dirLight.castShadow = true;
+dirLight.shadow.mapSize.set(1024, 1024);
+const d = 48;
+dirLight.shadow.camera.left = -d; dirLight.shadow.camera.right = d; dirLight.shadow.camera.top = d; dirLight.shadow.camera.bottom = -d;
+scene.add(dirLight);
+
+function applyGraphics() {
+  const g = save.settings.graphics;
+  if (g === 'low') { renderer.setPixelRatio(1); renderer.shadowMap.enabled = false; }
+  else if (g === 'medium') { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5)); renderer.shadowMap.enabled = true; }
+  else { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.shadowMap.enabled = true; }
+}
+applyGraphics();
+
+let worldGroup = new THREE.Group();
+scene.add(worldGroup);
+
+let playing = false, paused = false, levelNum = 1, hp = 150, maxHp = 150, stamina = 100, levelArtifacts = 0, levelArtifactsTotal = 3, altarSolved = false;
+const maxStamina = () => 100 + Math.min(3, Math.max(0, Number(save.shieldLevel) || 0)) * 25;
+let collectibles = [], enemies = [], npcs = [], altars = [], trees = [], rocks = [], obstacles = [], portal = null, waterMesh = null;
+let kingdomBuildings = [], kingdomFighters = [], kingdomBuildAnimations = [], pendingKingdomBuild = null;
+let bridge = null, bridgeBuilt = false, bridgeBuildTimer = 0;
+const enemyLoader = new GLTFLoader();
+const enemyAssetCache = new Map();
+const treeLoader = new GLTFLoader();
+const treeAssetCache = new Map();
+function getTreeAsset(type) {
+  if (!treeAssetCache.has(type)) {
+    const path = type === 'pine' ? './images/treasure-island/pine-tree.glb' : './images/treasure-island/oak-tree.glb';
+    treeAssetCache.set(type, treeLoader.loadAsync(path));
+  }
+  return treeAssetCache.get(type);
+}
+async function replaceWithTreeModel(group, type) {
+  try {
+    const gltf = await getTreeAsset(type);
+    if (!group || !group.parent) return;
+    const model = cloneSkeleton(gltf.scene);
+    model.traverse(obj => {
+      if (obj.isMesh) { obj.castShadow = true; obj.receiveShadow = true; }
+    });
+    const bounds = new THREE.Box3().setFromObject(model);
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    bounds.getSize(size); bounds.getCenter(center);
+    if (!Number.isFinite(size.y) || size.y < 0.01) return;
+    const scale = 6.2 / size.y;
+    model.scale.setScalar(scale);
+    model.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
+    // Keep the action target on the parent group while swapping only its visual model.
+    while (group.children.length) group.remove(group.children[0]);
+    group.add(model);
+  } catch (error) {
+    console.warn('Tree GLB could not be loaded; keeping procedural tree.', type, error);
+  }
+}
+function getEnemyAsset(type) {
+  if (!enemyAssetCache.has(type)) {
+    const path = type === 'boar' ? './images/treasure-island/war-boar.glb' : './images/treasure-island/orc-cook.glb';
+    enemyAssetCache.set(type, enemyLoader.loadAsync(path));
+  }
+  return enemyAssetCache.get(type);
+}
+function setEnemyAction(enemy, name) {
+  if (!enemy.actions || !enemy.actions[name] || enemy.activeAction === enemy.actions[name]) return;
+  const next = enemy.actions[name]; next.reset().fadeIn(0.18).play();
+  if (enemy.activeAction) enemy.activeAction.fadeOut(0.18);
+  enemy.activeAction = next;
+}
+async function loadEnemyModel(enemy) {
+  try {
+    const gltf = await getEnemyAsset(enemy.type);
+    if (!enemies.includes(enemy) || enemy.hp <= 0) return;
+    const model = cloneSkeleton(gltf.scene);
+    model.traverse(obj => {
+      if (!obj.isMesh) return;
+      obj.castShadow = true; obj.receiveShadow = true;
+      if (Array.isArray(obj.material)) obj.material = obj.material.map(m => m.clone());
+      else if (obj.material) obj.material = obj.material.clone();
+    });
+    const bounds = new THREE.Box3().setFromObject(model);
+    const height = Math.max(0.01, bounds.max.y - bounds.min.y);
+    model.scale.setScalar((enemy.type === 'boar' ? 1.45 : 1.175) / height);
+    const scaledBounds = new THREE.Box3().setFromObject(model);
+    model.position.y -= scaledBounds.min.y;
+    enemy.mesh.remove(enemy.placeholder); enemy.mesh.add(model); enemy.model = model;
+    enemy.mixer = new THREE.AnimationMixer(model); enemy.actions = {};
+    for (const clip of gltf.animations || []) {
+      const key = clip.name.toLowerCase();
+      if (key.includes('idle')) enemy.actions.idle = enemy.mixer.clipAction(clip);
+      else if (key.includes('walk')) enemy.actions.walk = enemy.mixer.clipAction(clip);
+      else if (key.includes('run')) enemy.actions.run = enemy.mixer.clipAction(clip);
+      else if (key.includes('attack')) enemy.actions.attack = enemy.mixer.clipAction(clip);
+      else if (key.includes('hurt')) enemy.actions.hurt = enemy.mixer.clipAction(clip);
+    }
+    setEnemyAction(enemy, enemy.type === 'boar' ? 'walk' : 'idle');
+  } catch (error) { console.error(`Could not load ${enemy.type} enemy model:`, error); }
+}
+
+const player = new THREE.Group();
+let armL, armR, legL, legR, activeWeapon = null, attackMotion = 0;
+const heroLoader = new GLTFLoader();
+let heroMixer = null, heroActions = {}, heroActiveAction = null, heroRightArm = null, heroModelLoaded = false, heroLoadToken = 0;
+function setHeroMotion(name) {
+  const next = heroActions[name] || heroActions.idle;
+  if (!next || heroActiveAction === next) return;
+  next.reset().fadeIn(0.18).play();
+  // Keep animation cadence in sync with world movement; never use root-motion clips.
+  next.timeScale = 1;
+  if (heroActiveAction) heroActiveAction.fadeOut(0.18);
+  heroActiveAction = next;
+}
+function addKnightEquipment(model) {
+  const bones = [];
+  model.traverse(o => { if (o.isBone) bones.push(o); });
+  // This GLB names its wrist bones exactly "hand_R" and "hand_L" (case-sensitive).
+  // Resolve those first so equipment is parented to the animated skeleton, not model space.
+  const rightHand = model.getObjectByName('hand_R') || model.getObjectByName('Hand_R') ||
+    model.getObjectByName('hand_r') || bones.find(b => /hand[_ .-]?r(?:ight)?$/i.test(b.name));
+  const leftHand = model.getObjectByName('hand_L') || model.getObjectByName('Hand_L') ||
+    model.getObjectByName('hand_l') || bones.find(b => /hand[_ .-]?l(?:eft)?$/i.test(b.name));
+  // Parent the sword directly to the animated right-hand bone so it follows every walk/run pose.
+  const sword = new THREE.Group();
+  const silver = makeMat(0xcbd5e1, 0.85, 0.2), gold = makeMat(0xd6a637, 0.75, 0.25), leather = makeMat(0x59351f, 0.05, 0.85);
+  addHeroMesh(sword, new THREE.BoxGeometry(0.075, 0.82, 0.045), silver, [0, 0.48, 0]);
+  addHeroMesh(sword, new THREE.ConeGeometry(0.055, 0.2, 6), silver, [0, 0.99, 0]);
+  addHeroMesh(sword, new THREE.BoxGeometry(0.34, 0.075, 0.09), gold, [0, 0.04, 0]);
+  addHeroMesh(sword, new THREE.CylinderGeometry(0.045, 0.045, 0.25, 8), leather, [0, -0.12, 0]);
+  if (rightHand) {
+    sword.position.set(0, -0.08, 0.02); sword.rotation.z = -0.18; rightHand.add(sword);
+  } else {
+    console.error('Knight GLB right-hand bone "hand_R" was not found; sword attachment skipped rather than floating beside the hero.');
+    return;
+  }
+  activeWeapon = sword;
+  if (leftHand) {
+    const shield = new THREE.Group();
+    const blue = makeMat(0x174a80, 0.35, 0.35), trim = makeMat(0xe0b544, 0.7, 0.25);
+    const shape = new THREE.Shape(); shape.moveTo(-0.3,0.38); shape.lineTo(0.3,0.38); shape.lineTo(0.27,-0.12); shape.quadraticCurveTo(0,-0.55,-0.27,-0.12); shape.closePath();
+    const plate = new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{depth:0.07,bevelEnabled:true,bevelSegments:2,steps:1,bevelSize:0.025,bevelThickness:0.025}),blue); plate.castShadow=true; shield.add(plate);
+    const border = new THREE.Mesh(new THREE.ShapeGeometry(shape),trim); border.position.z=0.075; border.scale.set(0.88,0.9,1); shield.add(border);
+    addHeroMesh(shield,new THREE.OctahedronGeometry(0.12),trim,[0,0.02,0.1]);
+    shield.position.set(0,-0.12,0.02); shield.rotation.y=Math.PI; leftHand.add(shield);
+  }
+}
+async function loadKnightHero(token) {
+  try {
+    const gltf = await heroLoader.loadAsync('./images/treasure-island/animatedKnightInPlateArmour.glb');
+    if (token !== heroLoadToken) return;
+    const model = gltf.scene;
+    // Preserve the source knight's original materials and texture maps.
+    // Previously every mesh was forcibly recoloured silver and its textures removed,
+    // which made the playable hero ignore the supplied model appearance.
+    model.traverse(o => {
+      if (o.isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+      }
+    });
+    const bounds = new THREE.Box3().setFromObject(model);
+    const height = Math.max(0.01,bounds.max.y-bounds.min.y);
+    model.scale.setScalar(0.7125/height);
+    const scaled = new THREE.Box3().setFromObject(model);
+    model.position.y -= scaled.min.y;
+    addKnightEquipment(model);
+    player.clear(); player.add(model); player.scale.setScalar(1);
+    heroMixer = new THREE.AnimationMixer(model); heroActions={}; heroActiveAction=null;
+    for (const clip of gltf.animations || []) {
+      const n=clip.name.toLowerCase();
+      // Root-motion clips translate the mesh independently of the player controller.
+      // That makes the knight slide out of view and then snap back; use in-place clips only.
+      const isRootMotion = n.includes('root') || n.includes('rootmotion');
+      if(n.includes('idle') && !isRootMotion) heroActions.idle=heroMixer.clipAction(clip);
+      else if(n.includes('walk') && !isRootMotion) heroActions.walk=heroMixer.clipAction(clip);
+      else if(n.includes('run') && !isRootMotion) heroActions.run=heroMixer.clipAction(clip);
+      else if(n === 'attack') { const action=heroMixer.clipAction(clip); action.setLoop(THREE.LoopOnce,1); action.clampWhenFinished=true; heroActions.attack=action; }
+    }
+    heroRightArm=model.getObjectByName('upperarm_R') || model.getObjectByName('UpperArm_R') || null;
+    heroModelLoaded=true; setHeroMotion('idle');
+  } catch(error) { console.error('Knight model failed to load; keeping fallback hero.',error); }
+}
+function makeMat(color, metalness = 0, roughness = 0.65, emissive = 0x000000) { return new THREE.MeshStandardMaterial({ color, metalness, roughness, emissive, emissiveIntensity: emissive ? 0.35 : 0 }); }
+function addHeroMesh(group, geometry, material, position) { const mesh = new THREE.Mesh(geometry, material); mesh.position.set(...position); mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh); return mesh; }
+function makeHeroArm(x, skin, armor, glove) {
+  const pivot = new THREE.Group(); pivot.position.set(x, 1.78, 0); player.add(pivot);
+  const upper = addHeroMesh(pivot, new THREE.CapsuleGeometry(0.145, 0.43, 6, 12), skin, [0, -0.25, 0]); upper.rotation.z = x < 0 ? -0.08 : 0.08;
+  const vambrace = addHeroMesh(pivot, new THREE.CapsuleGeometry(0.19, 0.28, 5, 10), armor, [0, -0.48, 0.015]);
+  vambrace.rotation.z = x < 0 ? -0.08 : 0.08;
+  addHeroMesh(pivot, new THREE.SphereGeometry(0.17, 12, 10), glove, [0, -0.69, 0.02]);
+  return pivot;
+}
+function applyCharacter(type) {
+  const token = ++heroLoadToken; heroMixer = null; heroActions = {}; heroActiveAction = null; heroRightArm = null; heroModelLoaded = false; activeWeapon = null;
+  player.clear();
+  const knight = type !== 'mystic';
+  const skin = makeMat(knight ? 0xd9a477 : 0xf0c6a5, 0, 0.78);
+  const cloth = makeMat(knight ? 0x173d70 : 0x075b48, 0.12, 0.55);
+  const leather = makeMat(knight ? 0x754321 : 0x51352d, 0, 0.85);
+  const gold = makeMat(0xd6a637, 0.72, 0.28);
+  const metal = makeMat(knight ? 0x9bb5c8 : 0x4adeb2, 0.78, 0.24, knight ? 0x123b62 : 0x064b35);
+  const hair = makeMat(knight ? 0x24170f : 0x71351e, 0, 0.9);
+  const dark = makeMat(0x18202b, 0.05, 0.82);
+  const torso = addHeroMesh(player, new THREE.CapsuleGeometry(0.43, 0.66, 8, 14), cloth, [0, 1.48, 0]); torso.scale.set(1, 1.05, 0.82);
+  addHeroMesh(player, new THREE.SphereGeometry(0.31, 18, 14), skin, [0, 2.43, 0.025]);
+  addHeroMesh(player, new THREE.SphereGeometry(0.325, 16, 12), hair, [0, 2.62, -0.055]).scale.set(1.04, 0.62, 0.96);
+  const neck = addHeroMesh(player, new THREE.CylinderGeometry(0.13, 0.15, 0.2, 12), skin, [0, 2.13, 0]);
+  const chest = addHeroMesh(player, new THREE.SphereGeometry(0.39, 18, 12), knight ? gold : metal, [0, 1.67, 0.29]); chest.scale.set(1.05, 0.76, 0.34);
+  addHeroMesh(player, new THREE.CapsuleGeometry(0.055, 0.38, 4, 8), knight ? metal : gold, [0, 1.68, 0.405]);
+  for (const side of [-1, 1]) { const plate = addHeroMesh(player, new THREE.SphereGeometry(0.24, 14, 10), knight ? gold : metal, [side * 0.35, 1.86, 0.04]); plate.scale.set(1.15, 0.72, 0.95); }
+  addHeroMesh(player, new THREE.ConeGeometry(0.105, 0.22, 8), dark, [0, 2.26, 0.27]);
+  if (knight) {
+    addHeroMesh(player, new THREE.ConeGeometry(0.15, 0.48, 8), hair, [-0.2, 2.78, 0.02]).rotation.z = -0.35;
+    addHeroMesh(player, new THREE.ConeGeometry(0.13, 0.38, 8), hair, [0.19, 2.77, 0.02]).rotation.z = 0.35;
+  } else {
+    const pony = addHeroMesh(player, new THREE.SphereGeometry(0.22, 10, 8), hair, [0, 2.47, 0.32]); pony.scale.set(0.8, 1.35, 1.15);
+    for (let i = 0; i < 3; i++) addHeroMesh(player, new THREE.CapsuleGeometry(0.075, 0.42, 3, 6), hair, [-0.31 + i * 0.3, 2.25 - (i % 2) * 0.08, 0.18]);
+  }
+  const eye = makeMat(0x172033, 0, 0.3);
+  addHeroMesh(player, new THREE.SphereGeometry(0.045, 10, 8), eye, [-0.13, 2.39, 0.315]);
+  addHeroMesh(player, new THREE.SphereGeometry(0.045, 10, 8), eye, [0.13, 2.39, 0.315]);
+  addHeroMesh(player, new THREE.SphereGeometry(0.055, 10, 8), skin, [0, 2.31, 0.34]);
+  addHeroMesh(player, new THREE.SphereGeometry(0.075, 10, 8), knight ? gold : metal, [0, 2.05, 0.32]);
+  if (knight) {
+    const helmet = addHeroMesh(player, new THREE.SphereGeometry(0.35, 20, 14), metal, [0, 2.67, -0.035]);
+    helmet.scale.set(1.08, 0.66, 1.02);
+    addHeroMesh(player, new THREE.BoxGeometry(0.62, 0.09, 0.12), gold, [0, 2.48, 0.285]);
+    for (const side of [-1, 1]) addHeroMesh(player, new THREE.BoxGeometry(0.13, 0.28, 0.17), metal, [side * 0.27, 2.34, 0.13]);
+    const plume = addHeroMesh(player, new THREE.ConeGeometry(0.12, 0.42, 10), makeMat(0x9f2438), [0, 2.98, -0.06]);
+    plume.rotation.z = -0.12;
+  }
+  const belt = addHeroMesh(player, new THREE.CylinderGeometry(0.43, 0.43, 0.16, 16), leather, [0, 1.04, 0]); belt.scale.z = 0.78;
+  addHeroMesh(player, new THREE.BoxGeometry(0.19, 0.2, 0.08), gold, [0, 1.05, 0.36]);
+  for (const side of [-1, 1]) { const pauldron = addHeroMesh(player, new THREE.SphereGeometry(0.27, 16, 12), knight ? gold : metal, [side * 0.51, 1.91, 0]); pauldron.scale.set(1.2, 0.7, 1.05); }
+  addHeroMesh(player, new THREE.OctahedronGeometry(0.13), knight ? metal : gold, [0, 1.59, 0.43]);
+  const cape = addHeroMesh(player, new THREE.BoxGeometry(0.88, 1.05, 0.1), knight ? makeMat(0x7f1d32) : makeMat(0x064e3b), [0, 1.35, -0.39]); cape.rotation.x = -0.12;
+  armL = makeHeroArm(-0.61, skin, knight ? gold : metal, leather);
+  armR = makeHeroArm(0.61, skin, knight ? gold : metal, leather);
+  legL = new THREE.Group(); legL.position.set(-0.23, 0.98, 0); player.add(legL);
+  legR = new THREE.Group(); legR.position.set(0.23, 0.98, 0); player.add(legR);
+  for (const pivot of [legL, legR]) { addHeroMesh(pivot, new THREE.CapsuleGeometry(0.17, 0.5, 4, 8), leather, [0, -0.28, 0]); addHeroMesh(pivot, new THREE.BoxGeometry(0.34, 0.2, 0.48), dark, [0, -0.63, 0.1]); }
+  const weapon = new THREE.Group(); weapon.position.set(0, -0.68, 0.12); weapon.rotation.z = knight ? -0.22 : 0.12; armR.add(weapon); activeWeapon = weapon;
+  if (knight) {
+    addHeroMesh(weapon, new THREE.BoxGeometry(0.12, 1.18, 0.09), metal, [0, 0.58, 0]);
+    addHeroMesh(weapon, new THREE.ConeGeometry(0.09, 0.28, 6), metal, [0, 1.3, 0]);
+    addHeroMesh(weapon, new THREE.BoxGeometry(0.5, 0.1, 0.14), gold, [0, 0.08, 0]);
+    addHeroMesh(weapon, new THREE.CylinderGeometry(0.065, 0.065, 0.3, 8), leather, [0, -0.12, 0]);
+  } else {
+    addHeroMesh(weapon, new THREE.CylinderGeometry(0.055, 0.075, 1.8, 8), leather, [0, 0.8, 0]);
+    addHeroMesh(weapon, new THREE.OctahedronGeometry(0.22), metal, [0, 1.78, 0]);
+    addHeroMesh(weapon, new THREE.TorusGeometry(0.24, 0.035, 6, 16), gold, [0, 1.78, 0]);
+  }
+  const glow = addHeroMesh(weapon, new THREE.SphereGeometry(0.12, 12, 10), knight ? makeMat(0x38bdf8, 0.2, 0.2, 0x0284c7) : makeMat(0x34d399, 0.2, 0.2, 0x059669), [0, knight ? 1.25 : 1.78, 0]); glow.scale.setScalar(1.35);
+  if (knight) {
+    const guard = addHeroMesh(weapon, new THREE.BoxGeometry(0.48, 0.1, 0.16), gold, [0, 0.12, 0]); guard.rotation.z = 0.08;
+    addHeroMesh(weapon, new THREE.CylinderGeometry(0.07, 0.07, 0.3, 10), leather, [0, -0.12, 0]);
+  } else {
+    for (let i = 0; i < 3; i++) addHeroMesh(weapon, new THREE.TorusGeometry(0.13 + i * 0.055, 0.018, 6, 14), gold, [0, 1.78, 0]).rotation.x = Math.PI / 2;
+  }
+  player.scale.setScalar(0.64);
+  attackMotion = 0;
+  loadKnightHero(token);
+}
+applyCharacter(save.selectedCharacter || 'knight');
+scene.add(player);
+
+const pState = { velY: 0, onGround: true, yaw: 0, camYaw: 0, sprint: false, walkPhase: 0, moveVX: 0, moveVZ: 0, hitCooldown: 0, lastDamageAt: 0, hudTimer: 0 };
+
+function seededRand(seed) { let s = seed; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
+
+function makeBranchBetween(parent, start, end, radius, material) {
+  const a = new THREE.Vector3(...start), b = new THREE.Vector3(...end), direction = new THREE.Vector3().subVectors(b, a);
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.62, radius, direction.length(), 7), material);
+  mesh.position.copy(a).add(b).multiplyScalar(0.5); mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), direction.normalize()); mesh.castShadow = true; parent.add(mesh); return mesh;
+}
+function createNaturalTree(rand, leafColor) {
+  const group = new THREE.Group(), bark = new THREE.MeshStandardMaterial({color:0x684326,roughness:0.94}), barkLight = new THREE.MeshStandardMaterial({color:0x805632,roughness:0.92});
+  const foliage = [new THREE.MeshStandardMaterial({color:leafColor,roughness:0.88}),new THREE.MeshStandardMaterial({color:new THREE.Color(leafColor).multiplyScalar(0.82),roughness:0.9}),new THREE.MeshStandardMaterial({color:new THREE.Color(leafColor).multiplyScalar(1.12),roughness:0.9})];
+  const height=5.1+rand()*1.5, trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.48,height,10),bark);
+  trunk.position.y=height/2; trunk.castShadow=true; group.add(trunk);
+  for(let i=0;i<4;i++){const a=i*Math.PI/2+rand()*0.35;makeBranchBetween(group,[Math.cos(a)*0.12,0.18,Math.sin(a)*0.12],[Math.cos(a)*0.9,0.22,Math.sin(a)*0.9],0.19,barkLight);}
+  const count=5+Math.floor(rand()*3);
+  for(let i=0;i<count;i++){const a=i/count*Math.PI*2+rand()*0.4,y=height*(0.48+rand()*0.3),reach=1.15+rand()*0.75;makeBranchBetween(group,[0,y,0],[Math.cos(a)*reach,y+0.65+rand()*0.45,Math.sin(a)*reach],0.13+rand()*0.06,barkLight);}
+  for(let i=0;i<10;i++){const a=rand()*Math.PI*2,r=i===0?0:0.65+rand()*0.95,y=height*0.72+(rand()-0.25)*1.25,size=0.95+rand()*0.65,c=new THREE.Mesh(new THREE.IcosahedronGeometry(size,1),foliage[i%3]);c.position.set(Math.cos(a)*r,y,Math.sin(a)*r);c.scale.set(1.05+rand()*0.35,0.8+rand()*0.38,1+rand()*0.3);c.rotation.set(rand()*0.35,rand()*Math.PI,rand()*0.35);c.castShadow=true;c.receiveShadow=true;group.add(c);}
+  return group;
+}
+
+function kingdomSaveList() {
+  if (!save.kingdomByLevel || typeof save.kingdomByLevel !== 'object') save.kingdomByLevel = {};
+  if (!save.fightersByLevel || typeof save.fightersByLevel !== 'object') save.fightersByLevel = {};
+  const key=String(levelNum); if(!Array.isArray(save.kingdomByLevel[key]))save.kingdomByLevel[key]=[];
+  return save.kingdomByLevel[key];
+}
+function createKingdomBuilding(type,x,z,constructing=false) {
+  const root=new THREE.Group();root.userData.farmCropParts=[];const stone=new THREE.MeshStandardMaterial({color:type==='house'?0xc9a77b:0x858b94,roughness:.9}), dark=new THREE.MeshStandardMaterial({color:0x4b5563}), wood=new THREE.MeshStandardMaterial({color:0x80512e}), roof=new THREE.MeshStandardMaterial({color:type==='house'?0x9f3d2d:0x374151});const gold=new THREE.MeshStandardMaterial({color:0xd6a52b,metalness:.45,roughness:.4});
+  const box=(w,h,d,mat,px,py,pz)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(px,py,pz);m.castShadow=true;m.receiveShadow=true;root.add(m);};
+  if(type==='house'){
+    box(5,3.2,4.5,stone,0,1.6,0);const r=new THREE.Mesh(new THREE.ConeGeometry(3.65,2.5,4),roof);r.position.y=4.35;r.rotation.y=Math.PI/4;r.castShadow=true;root.add(r);box(1.05,1.8,.18,wood,0,.9,2.28);
+  }else if(type==='castle'){
+    box(8,1.2,8,dark,0,.6,0);box(6.4,4.2,6.4,stone,0,3.1,0);
+    for(const p of [[-3.5,-3.5],[3.5,-3.5],[-3.5,3.5],[3.5,3.5]]){const t=new THREE.Mesh(new THREE.CylinderGeometry(.95,1.15,6.5,8),stone);t.position.set(p[0],3.85,p[1]);t.castShadow=true;root.add(t);const c=new THREE.Mesh(new THREE.ConeGeometry(1.35,2.1,8),roof);c.position.set(p[0],8.1,p[1]);root.add(c);}
+    box(1.35,2.7,.2,wood,0,1.35,3.22);
+  }else if(type==='barracks'){
+    box(6,2.8,5,stone,0,1.4,0);const r=new THREE.Mesh(new THREE.ConeGeometry(4.5,2.2,4),roof);r.position.y=3.9;r.rotation.y=Math.PI/4;root.add(r);for(let i=-1;i<=1;i++)box(.8,1.8,.12,wood,i*1.65,.9,2.55);
+    box(2.8,.18,.18,gold,0,2.3,2.62);
+  }else if(type==='training'){
+    box(7,3.1,6,stone,0,1.55,0);
+    const roofMesh=new THREE.Mesh(new THREE.ConeGeometry(5.2,2.4,4),roof);roofMesh.position.y=4.1;roofMesh.rotation.y=Math.PI/4;root.add(roofMesh);
+    box(1.25,2,.2,wood,0,1,3.08);
+    const target=new THREE.Mesh(new THREE.CylinderGeometry(.72,.72,.16,16),gold);target.position.set(2.2,1.35,3.25);root.add(target);
+    const post=new THREE.Mesh(new THREE.CylinderGeometry(.12,.12,2.2,8),wood);post.position.set(2.2,2.45,3.25);root.add(post);
+    const banner=new THREE.Mesh(new THREE.BoxGeometry(.95,1.25,.08),new THREE.MeshStandardMaterial({color:0x9f2438}));banner.position.set(-2.2,3.2,2.95);root.add(banner);
+  }else if(type==='farm'){
+    const soil=new THREE.MeshStandardMaterial({color:0x79502d,roughness:1}),stem=new THREE.MeshStandardMaterial({color:0x477d32,roughness:.9}),leaf=new THREE.MeshStandardMaterial({color:0x63a943,roughness:.9}),leafLight=new THREE.MeshStandardMaterial({color:0x8bc34a,roughness:.9}),grain=new THREE.MeshStandardMaterial({color:0xd6ad42,roughness:.85});
+    // Four cultivated furrows with individual stalks, long leaves and visible grain heads.
+    for(let row=0;row<4;row++){
+      const z=-3.05+row*1.95;
+      const bed=new THREE.Mesh(new THREE.BoxGeometry(8.6,.16,1.18),soil);bed.position.set(0,.1,z);root.add(bed);
+      for(let col=0;col<9;col++){
+        const x=-3.65+col*.91, height=1.05+((row+col)%3)*.13;
+        const stalk=new THREE.Mesh(new THREE.CylinderGeometry(.045,.075,height,7),stem);stalk.position.set(x,.18+height/2,z);root.add(stalk);root.userData.farmCropParts.push({mesh:stalk,baseY:stalk.position.y,baseScaleY:stalk.scale.y});
+        for(let side=-1;side<=1;side+=2){
+          const blade=new THREE.Mesh(new THREE.ConeGeometry(.16,.9,5),side===1?leaf:leafLight);
+          blade.position.set(x+side*.2,.48+height*.38,z+(side*.12));blade.rotation.z=side===1?-0.72:0.72;blade.rotation.x=side*.18;blade.scale.set(.65,1,.42);root.add(blade);root.userData.farmCropParts.push({mesh:blade,baseY:blade.position.y,baseScaleY:blade.scale.y});
+        }
+        const head=new THREE.Mesh(new THREE.ConeGeometry(.14,.62,7),grain);head.position.set(x,.22+height+.16,z);head.rotation.z=.06;root.add(head);root.userData.farmCropParts.push({mesh:head,baseY:head.position.y,baseScaleY:head.scale.y});
+        for(let k=0;k<4;k++){const seed=new THREE.Mesh(new THREE.SphereGeometry(.075,6,5),grain);seed.position.set(x+(k%2?-.1:.1),.35+height+(k-1.5)*.13,z+(k%2?.06:-.06));root.add(seed);root.userData.farmCropParts.push({mesh:seed,baseY:seed.position.y,baseScaleY:seed.scale.y});}
+      }
+    }
+    for(const xSide of [-4.65,4.65]){const fence=new THREE.Mesh(new THREE.BoxGeometry(.18,.8,8.2),wood);fence.position.set(xSide,.42,0);root.add(fence);}
+    const sign=new THREE.Mesh(new THREE.BoxGeometry(1.5,1.1,.16),gold);sign.position.set(0,1.25,4.55);root.add(sign);
+  }else if(type==='defense_tower'){
+    const base=new THREE.Mesh(new THREE.CylinderGeometry(1.45,1.8,1.1,8),dark);base.position.y=.55;root.add(base);const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.95,1.25,4.2,8),stone);shaft.position.y=3.15;root.add(shaft);const roofTop=new THREE.Mesh(new THREE.ConeGeometry(1.55,1.8,8),roof);roofTop.position.y=6.15;root.add(roofTop);const archer=new THREE.Mesh(new THREE.CapsuleGeometry(.28,.75,4,8),gold);archer.position.set(0,4.45,0);root.add(archer);
+  }else if(type==='wall'){
+    box(8,2.2,1.1,dark,0,1.1,0);for(let x=-3.4;x<=3.5;x+=1.7)box(.7,.65,1.25,stone,x,2.5,0);for(let x=-3.4;x<=3.5;x+=1.7)box(.18,1.4,.18,wood,x,1.1,.66);
+  }else if(type==='harbor'){
+    const dockMat=new THREE.MeshStandardMaterial({color:0x80512e,roughness:.9});
+    for(let i=0;i<7;i++){const plank=new THREE.Mesh(new THREE.BoxGeometry(2.2,.22,1.15),dockMat);plank.position.set(0,.18,2+i*1.15);root.add(plank);}
+    for(const xSide of [-.92,.92])for(let i=0;i<4;i++){const post=new THREE.Mesh(new THREE.CylinderGeometry(.13,.17,1.25,8),wood);post.position.set(xSide,-.28,2.5+i*1.7);root.add(post);}
+    const hull=new THREE.Mesh(new THREE.BoxGeometry(2.1,.72,5.4),new THREE.MeshStandardMaterial({color:0x6b3f25,roughness:.82}));hull.position.set(0,.55,8.4);hull.rotation.x=-.08;root.add(hull);
+    const mast=new THREE.Mesh(new THREE.CylinderGeometry(.1,.14,5.4,8),wood);mast.position.set(0,3.2,8.4);root.add(mast);
+    const sail=new THREE.Mesh(new THREE.PlaneGeometry(2.7,3.4),new THREE.MeshStandardMaterial({color:0xe9dfc6,side:THREE.DoubleSide,roughness:.9}));sail.position.set(0,3.5,8.4);root.add(sail);
+    const flag=new THREE.Mesh(new THREE.BoxGeometry(.9,.5,.06),new THREE.MeshStandardMaterial({color:0x9f2438}));flag.position.set(0,5.85,8.4);root.add(flag);
+  }
+  root.position.set(x,0,z);root.scale.setScalar(1);root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});worldGroup.add(root);if(type==='farm'){root.userData.actionTarget={kind:'farm',ref:{type:'farm',x,z,mesh:root}};}if(type==='harbor'){root.userData.actionTarget={kind:'harbor',ref:{type:'harbor',x,z,mesh:root}};}if(constructing){const parts=root.children.slice();parts.forEach((part,i)=>{part.visible=i===0;});kingdomBuildAnimations.push({mesh:root,parts,elapsed:0,duration:3.2});}return root;
+}
+function createKingdomFighter(x,z,index,role='knight'){
+  const root=new THREE.Group(),armor=new THREE.MeshStandardMaterial({color:role==='archer'?0x426b45:0x9ca3af,metalness:.55,roughness:.42}),dark=new THREE.MeshStandardMaterial({color:0x273449}),gold=new THREE.MeshStandardMaterial({color:0xd6a52b,metalness:.45});
+  const body=new THREE.Mesh(new THREE.CapsuleGeometry(.38,.9,4,8),armor);body.position.y=1.05;root.add(body);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(.27,12,10),dark);head.position.y=1.85;root.add(head);
+  const shield=new THREE.Mesh(new THREE.BoxGeometry(.55,.75,.14),gold);shield.position.set(-.48,1.12,.05);root.add(shield);
+  if(role==='cavalry'){const horseMat=new THREE.MeshStandardMaterial({color:0x765039,roughness:.8});const horse=new THREE.Mesh(new THREE.CapsuleGeometry(.48,.95,5,8),horseMat);horse.position.set(0,.8,-.72);horse.rotation.x=Math.PI/2;root.add(horse);const headHorse=new THREE.Mesh(new THREE.SphereGeometry(.32,10,8),horseMat);headHorse.position.set(0,1.12,-1.42);root.add(headHorse);}
+  if(role==='archer'){const bow=new THREE.Mesh(new THREE.TorusGeometry(.42,.055,6,14,Math.PI),gold);bow.position.set(.48,1.35,.05);bow.rotation.z=Math.PI/2;root.add(bow);const quiver=new THREE.Mesh(new THREE.CylinderGeometry(.12,.15,.72,8),dark);quiver.position.set(-.35,1.45,-.12);root.add(quiver);}else{const sword=new THREE.Mesh(new THREE.BoxGeometry(.12,.9,.12),new THREE.MeshStandardMaterial({color:0xe5e7eb,metalness:.8}));sword.position.set(.48,1.3,.08);sword.rotation.z=-.18;root.add(sword);}
+  const angle=(index%8)*Math.PI/4,radius=2.8+(index%4)*.35;root.position.set(x+Math.cos(angle)*radius,0,z+Math.sin(angle)*radius);root.traverse(o=>{if(o.isMesh)o.castShadow=true;});worldGroup.add(root);
+  kingdomFighters.push({mesh:root,role,cooldown:.3*(index%3),ox:root.position.x,oz:root.position.z});
+}
+function restoreKingdomForLevel(){
+  const list=kingdomSaveList();for(const b of list){const mesh=createKingdomBuilding(b.type,b.x,b.z,false);const level=Math.max(1,Math.min(7,Number(b.level)||1));mesh.scale.setScalar(1+(level-1)*.055);kingdomBuildings.push({...b,level,mesh,hp:Number(b.hp)||100,maxHp:100+(level-1)*60});}
+  const barracks=kingdomBuildings.find(b=>b.type==='training'||b.type==='barracks'),count=Math.max(0,Number(save.fightersByLevel[String(levelNum)]||0));
+  const archers=Math.min(count,Math.max(0,Number(save.archersByLevel?.[String(levelNum)]||0))),cavalry=Math.min(count-archers,Math.max(0,Number(save.cavalryByLevel?.[String(levelNum)]||0))),knights=Math.max(0,count-archers-cavalry),spawn=barracks||{x:0,z:20};
+  // Use one continuous formation index across all troop roles so restored soldiers
+  // occupy distinct positions and match the positions used when recruiting.
+  let formationIndex=0;
+  for(let i=0;i<knights;i++)createKingdomFighter(spawn.x,spawn.z,formationIndex++,'knight');
+  for(let i=0;i<archers;i++)createKingdomFighter(spawn.x,spawn.z,formationIndex++,'archer');
+  for(let i=0;i<cavalry;i++)createKingdomFighter(spawn.x,spawn.z,formationIndex++,'cavalry');
+  const harbor=kingdomBuildings.find(b=>b.type==='harbor');const ships=Math.max(0,Number(save.shipsByLevel?.[String(levelNum)]||0));if(harbor)for(let i=0;i<ships;i++)createRaidShip(harbor.x+6+i*2,harbor.z+11);
+}
+function kingdomPopulation(){return Number(save.fightersByLevel?.[String(levelNum)]||0);}
+function kingdomPopulationCap(){const list=kingdomSaveList();return 5+list.filter(b=>b.type==='house').reduce((n,b)=>n+5*Math.max(1,Number(b.level)||1),0)+(list.some(b=>b.type==='castle')?15*Math.max(1,Number(list.find(b=>b.type==='castle').level)||1):0)+(list.some(b=>b.type==='barracks')?4:0)+(list.some(b=>b.type==='training')?3:0);}
+function kingdomCost(type){const costs={house:{wood:8,stones:4,coins:0,label:'House'},castle:{wood:30,stones:25,coins:100,label:'Castle'},barracks:{wood:15,stones:10,coins:50,label:'Barracks'},training:{wood:22,stones:16,coins:75,label:'Training Center'},harbor:{wood:25,stones:12,coins:60,label:'Harbor'},defense_tower:{wood:18,stones:22,coins:45,label:'Defense Tower'},wall:{wood:12,stones:18,coins:20,label:'Wall Section'},farm:{wood:0,stones:0,coins:10,label:'Farm'}};return costs[type]||costs.house;}
+let kingdomMenuRefreshTimer=null;
+function openKingdomMenu(){
+  if(!playing)return;paused=true;
+  if(kingdomMenuRefreshTimer){clearInterval(kingdomMenuRefreshTimer);kingdomMenuRefreshTimer=null;}
+  const list=kingdomSaveList(),hasBarracks=list.some(b=>b.type==='barracks'),hasTraining=list.some(b=>b.type==='training');
+  const knights=Math.max(0,Number(save.fightersByLevel[String(levelNum)]||0)-Number(save.archersByLevel?.[String(levelNum)]||0)-Number(save.cavalryByLevel?.[String(levelNum)]||0));
+  const archers=Number(save.archersByLevel?.[String(levelNum)]||0);
+  const cavalry=Number(save.cavalryByLevel?.[String(levelNum)]||0);
+  const researchLevel=Number(save.researchByLevel?.[String(levelNum)]||0);
+  const tradeRouteActive=!!save.tradeRoutesByLevel?.[String(levelNum)];
+  const tradePartner=(save.completedLevels||[]).concat(save.islandConquests||[]).find(lv=>Number(lv)!==levelNum);
+  const hasHarbor=list.some(b=>b.type==='harbor');
+  const options=[['house','🏠 House','8 wood • 4 stone'],['castle','🏰 Castle','30 wood • 25 stone • 100 coins'],['barracks','🛡️ Barracks','15 wood • 10 stone • 50 coins'],['training','⚔️ Training Center','22 wood • 16 stone • 75 coins'],['harbor','⚓ Harbor & Shipyard','25 wood • 12 stone • 60 coins'],['defense_tower','🏹 Defense Tower','18 wood • 22 stone • 45 coins'],['wall','🧱 Wall Section','12 wood • 18 stone • 20 coins'],['farm','🌾 Farm Fields','No wood or stone required • 10 coins • food every 3 minutes']];
+  const farms=list.filter(b=>b.type==='farm');
+  const html='<div class="world-map-head"><h2>Build Your Kingdom</h2><button class="btn secondary" id="kingdom-back">← BACK TO ISLAND</button></div><p class="hint-text">Construct homes and fortifications, grow food, recruit knights at the barracks, and unlock archers and cavalry at the training center.</p><div class="inv-grid">'+options.map(o=>{const c=kingdomCost(o[0]),ok=(save.wood||0)>=c.wood&&(save.stones||0)>=c.stones&&(save.coins||0)>=c.coins;return '<div class="inv-item"><strong>'+o[1]+'</strong><p class="hint-text">'+o[2]+'</p><button class="btn" data-build="'+o[0]+'" '+(ok?'':'disabled style="opacity:.45"')+'>Build</button></div>';}).join('')+'</div><div class="row"><span>Food blocks: '+(save.food||0)+'</span><span>Farm fields: '+farms.length+'</span></div>'+farms.map((field,i)=>{const key=farmTimerKey(field),readyAt=Number(save.farmReadyAt?.[key]||(farms.length===1?save.farmReadyAt?.[String(levelNum)]:0)||0),left=Math.max(0,readyAt-Date.now()),yieldBlocks=12+Math.max(0,(Number(field.level)||1)-1)*3;return '<div class="row"><span data-farm-status="'+i+'">Farm '+(i+1)+' • '+(left>0?'Growing • '+Math.ceil(left/1000)+' sec':'Ready to harvest')+'</span><button class="btn" data-harvest-farm="'+i+'" '+(left<=0?'':'disabled style="opacity:.45"')+'>Harvest • +'+yieldBlocks+' food</button></div>';}).join('')+'<div class="row"><span>Houses: '+list.filter(b=>b.type==='house').length+'</span><span>Castle: '+(list.some(b=>b.type==='castle')?'Built':'Not built')+'</span></div><div class="row"><span>Knights: '+knights+'</span><span>Archers: '+archers+'</span><span>Cavalry: '+cavalry+'</span><span>Barracks: '+(hasBarracks?'Built':'Not built')+'</span><span>Training: '+(hasTraining?'Built':'Not built')+'</span><span>Harbor: '+(list.some(b=>b.type==='harbor')?'Built':'Not built')+'</span></div><div class="row"><span>Army on island: '+kingdomPopulation()+' fighters</span><span>Population: '+kingdomPopulation()+' / '+kingdomPopulationCap()+'</span></div><div class="row"><span>Military research level: '+researchLevel+'/3</span><span>Improves troop damage by 20% per level.</span></div><div class="row"><span>Trade route: '+(tradeRouteActive?'ACTIVE':'INACTIVE')+'</span><span>'+(tradePartner?'Connected to Island '+tradePartner:'Conquer another island to trade')+'</span></div><div class="modal-footer"><button class="btn secondary" id="trade-route-toggle" '+(hasHarbor&&tradePartner?'':'disabled')+'>'+(tradeRouteActive?'Close Trade Route':'Establish Trade Route')+'</button><button class="btn secondary" id="research-military" '+(researchLevel>=3?'disabled':'')+'>Research Military • '+(60*(researchLevel+1))+' coins</button></div><h3 style="color:var(--gold);margin:14px 0 6px">Building upgrades</h3><div class="inv-grid">'+list.map((b,i)=>'<div class="inv-item"><strong>'+b.type.toUpperCase()+' • Lv '+Math.min(7,Number(b.level)||1)+'</strong><p class="hint-text">Maximum level 7 • stronger structure and durability.</p><button class="btn secondary" data-upgrade-building="'+i+'" '+((Number(b.level)||1)>=7?'disabled':'')+'>Upgrade • '+(30*(Number(b.level)||1))+' coins</button></div>').join('')+'</div><div class="modal-footer"><button class="btn secondary" id="kingdom-close">BACK TO ISLAND</button><button class="btn" id="recruit-knight" '+((hasBarracks||hasTraining)&&(save.coins||0)>=15&&(save.food||0)>=2&&kingdomPopulation()<kingdomPopulationCap()?'':'disabled style="opacity:.45"')+'>Train Knight • 15 coins + 2 food</button><button class="btn secondary" id="recruit-archer" '+(hasTraining&&(save.coins||0)>=20&&(save.food||0)>=2&&kingdomPopulation()<kingdomPopulationCap()?'':'disabled style="opacity:.45"')+'>Train Archer • 20 coins + 2 food</button><button class="btn secondary" id="recruit-cavalry" '+(hasTraining&&(save.coins||0)>=35&&(save.food||0)>=2&&kingdomPopulation()<kingdomPopulationCap()?'':'disabled style="opacity:.45"')+'>Train Cavalry • 35 coins + 2 food</button></div>';
+  openModal(html);
+  modalContent.querySelectorAll('[data-build]').forEach(btn=>btn.onclick=()=>{const type=btn.dataset.build,c=kingdomCost(type);if((save.wood||0)<c.wood||(save.stones||0)<c.stones||(save.coins||0)<c.coins)return;beginKingdomPlacement(type,c);});
+  modalContent.querySelectorAll('[data-upgrade-building]').forEach(btn=>btn.onclick=()=>upgradeKingdomBuilding(Number(btn.dataset.upgradeBuilding)));
+  const tradeButton=document.getElementById('trade-route-toggle');
+  tradeButton.onclick=()=>{if(!hasHarbor||!tradePartner){showToast('Build a harbor and conquer another island before opening a trade route.');return;}if(!save.tradeRoutesByLevel)save.tradeRoutesByLevel={};save.tradeRoutesByLevel[String(levelNum)]=!tradeRouteActive;if(!save.tradeRouteProgressByLevel)save.tradeRouteProgressByLevel={};save.tradeRouteProgressByLevel[String(levelNum)]=0;persistSave();showToast(save.tradeRoutesByLevel[String(levelNum)]?'Trade route established! Supplies arrive every minute.':'Trade route closed.');openKingdomMenu();};
+  document.getElementById('research-military').onclick=()=>{const lv=Number(save.researchByLevel?.[String(levelNum)]||0),cost=60*(lv+1);if(lv>=3||save.coins<cost){showToast('Not enough coins for military research.');return;}if(!save.researchByLevel)save.researchByLevel={};save.coins-=cost;save.researchByLevel[String(levelNum)]=lv+1;persistSave();updateHUD();showToast('Military research completed! Troops deal more damage.');openKingdomMenu();};
+  const recruit=(role,cost)=>{const hasRequiredTraining=role==='knight'?(hasBarracks||hasTraining):hasTraining;if(!hasRequiredTraining||(save.coins||0)<cost||(save.food||0)<2||kingdomPopulation()>=kingdomPopulationCap()){showToast('Build more homes and harvest food before training more soldiers.');return;}save.coins-=cost;save.food-=2;save.fightersByLevel[String(levelNum)]=Number(save.fightersByLevel[String(levelNum)]||0)+1;if(role==='archer'){if(!save.archersByLevel)save.archersByLevel={};save.archersByLevel[String(levelNum)]=Number(save.archersByLevel[String(levelNum)]||0)+1;}if(role==='cavalry'){if(!save.cavalryByLevel)save.cavalryByLevel={};save.cavalryByLevel[String(levelNum)]=Number(save.cavalryByLevel[String(levelNum)]||0)+1;}persistSave();const spawnBuilding=role==='knight'?(kingdomBuildings.find(v=>v.type==='barracks')||kingdomBuildings.find(v=>v.type==='training')):kingdomBuildings.find(v=>v.type==='training');if(!spawnBuilding){save.fightersByLevel[String(levelNum)]=Math.max(0,Number(save.fightersByLevel[String(levelNum)]||1)-1);if(role==='archer')save.archersByLevel[String(levelNum)]=Math.max(0,Number(save.archersByLevel[String(levelNum)]||1)-1);if(role==='cavalry')save.cavalryByLevel[String(levelNum)]=Math.max(0,Number(save.cavalryByLevel[String(levelNum)]||1)-1);save.coins+=cost;save.food+=2;persistSave();showToast('Build the required training building before recruiting.');openKingdomMenu();return;}createKingdomFighter(spawnBuilding.x,spawnBuilding.z,save.fightersByLevel[String(levelNum)]-1,role);updateHUD();showToast('A '+role+' joined your army!');openKingdomMenu();};
+  document.getElementById('recruit-knight').onclick=()=>recruit('knight',15);
+  document.getElementById('recruit-archer').onclick=()=>recruit('archer',20);
+  document.getElementById('recruit-cavalry').onclick=()=>recruit('cavalry',35);
+  document.getElementById('kingdom-close').onclick=closeModal;
+  document.getElementById('kingdom-back').onclick=closeModal;
+  modalContent.querySelectorAll('[data-harvest-farm]').forEach(btn=>btn.onclick=()=>{const farmIndex=Number(btn.dataset.harvestFarm),farmRecord=farms[farmIndex],farmBuilding=kingdomBuildings.find(b=>b.type==='farm'&&!b.destroyed&&Math.abs(b.x-farmRecord?.x)<.1&&Math.abs(b.z-farmRecord?.z)<.1);if(!farmBuilding||!harvestFarmCrop(farmBuilding))return;openKingdomMenu();});
+  kingdomMenuRefreshTimer=setInterval(()=>{
+    if(screenModal.classList.contains('hidden')||!modalContent.querySelector('[data-farm-status]')){clearInterval(kingdomMenuRefreshTimer);kingdomMenuRefreshTimer=null;return;}
+    farms.forEach((farm,i)=>{
+      const key=farmTimerKey(farm),readyAt=Number(save.farmReadyAt?.[key]||(farms.length===1?save.farmReadyAt?.[String(levelNum)]:0)||0),left=Math.max(0,readyAt-Date.now());
+      const status=modalContent.querySelector('[data-farm-status="'+i+'"]'),button=modalContent.querySelector('[data-harvest-farm="'+i+'"]');
+      if(status)status.textContent='Farm '+(i+1)+' • '+(left>0?'Growing • '+Math.ceil(left/1000)+' sec':'Ready to harvest');
+      if(button){button.disabled=left>0;button.style.opacity=left>0?'.45':'';}
+    });
+  },1000);
+}
+function upgradeKingdomBuilding(index){
+  const list=kingdomSaveList(),record=list[index];if(!record)return;
+  const level=Math.max(1,Math.min(7,Number(record.level)||1)),cost=30*level;
+  if(level>=7){showToast('This building has reached maximum level 7.');return;}
+  if((save.coins||0)<cost){showToast('You need '+cost+' coins to upgrade this building.');return;}
+  save.coins-=cost;record.level=level+1;record.hp=Math.min(100+(record.level-1)*60,Math.max(1,Number(record.hp)||100)+60);
+  const live=kingdomBuildings.find(b=>b.type===record.type&&Math.abs(b.x-record.x)<.1&&Math.abs(b.z-record.z)<.1);
+  if(live){live.level=record.level;live.maxHp=100+(record.level-1)*60;live.hp=record.hp;live.mesh.scale.setScalar(1+(record.level-1)*.055);}
+  persistSave();updateHUD();audio.coin();showToast(record.type+' upgraded to level '+record.level+'!');openKingdomMenu();
+}
+function beginKingdomPlacement(type,cost){
+  pendingKingdomBuild={type,cost};
+  closeModal();paused=false;
+  showToast(type==='harbor'?'Choose a clear spot along the beach, then tap to place your harbor.':'Move the view and tap a clear spot on the island to place your '+cost.label+'. Tap CANCEL to stop.');
+  const old=document.getElementById('build-placement-cancel');if(old)old.remove();
+  const cancel=document.createElement('button');cancel.id='build-placement-cancel';cancel.className='btn secondary';cancel.textContent='CANCEL BUILD';cancel.style.cssText='position:absolute;z-index:30;left:50%;top:calc(env(safe-area-inset-top,0px) + 82px);transform:translateX(-50%);min-height:46px;background:#713b32;color:white';
+  document.body.appendChild(cancel);cancel.onclick=()=>{pendingKingdomBuild=null;cancel.remove();showToast('Building placement cancelled.');};
+}
+function cancelKingdomPlacement(){pendingKingdomBuild=null;document.getElementById('build-placement-cancel')?.remove();}
+function buildKingdomStructure(type,cost,x,z){
+  const list=kingdomSaveList();
+  if(!['house','wall','defense_tower','farm'].includes(type)&&list.some(b=>b.type===type)){showToast('Only one '+cost.label+' can be built on each island.');return;}
+  if((save.wood||0)<cost.wood||(save.stones||0)<cost.stones||(save.coins||0)<cost.coins){showToast('Not enough resources to build '+cost.label+'.');return;}
+  const footprint={castle:6,house:4,barracks:4,training:5,farm:5,defense_tower:3,wall:5,harbor:5}[type]||4;
+  const existing=list;
+  const clear=existing.every(b=>{
+    const other=({castle:6,house:4,barracks:4,training:5,farm:5,defense_tower:3,wall:5,harbor:5}[b.type]||4);
+    return Math.hypot(x-b.x,z-b.z)>=footprint+other+1.5;
+  });
+  if(!clear){showToast('That spot is too close to another building. Choose a clear location.');return false;}
+  if(type==='harbor'){const beachDistance=Math.hypot(x,z);if(beachDistance<41.5||beachDistance>43.5){showToast('Choose any clear spot along the sandy shoreline around the island.');return false;}}
+  if(type!=='harbor'&&(Math.hypot(x,z)>38||Math.abs(x)>35||Math.abs(z)>35)){showToast('Choose a location on the island grass, away from the beach edge.');return false;}
+  save.wood-=cost.wood;save.stones-=cost.stones;save.coins-=cost.coins;
+  if(type==='farm'&&!save.farmReadyAt)save.farmReadyAt={};
+  const record={type,x,z,level:1,hp:100};list.push(record);
+  if(type==='farm')save.farmReadyAt[String(levelNum)+':'+Math.round(x)+':'+Math.round(z)]=Date.now()+180000;
+  const mesh=createKingdomBuilding(type,x,z,true);
+  kingdomBuildings.push({...record,mesh,hp:100,maxHp:100,level:1});
+  persistSave();updateHUD();audio.coin();showToast(cost.label+' construction started at your chosen location.');
+  return true;
+}
+function openHarborShipyard(harbor){
+  paused=true;
+  const count=Number(save.shipsByLevel?.[String(levelNum)]||0);
+  openModal('<h2>⚓ Harbor & Shipyard</h2><p class="hint-text">Build ships here to sail between conquered islands and expand your kingdom.</p><div class="row"><span>Ships built</span><strong>'+count+'</strong></div><div class="row"><span>Ship cost</span><strong>20 wood • 30 coins</strong></div><div class="modal-footer"><button class="btn secondary" id="shipyard-back">BACK TO ISLAND</button><button class="btn" id="shipyard-build" '+((save.wood||0)>=20&&(save.coins||0)>=30?'':'disabled')+'>BUILD SHIP</button></div>');
+  document.getElementById('shipyard-back').onclick=closeModal;
+  document.getElementById('shipyard-build').onclick=()=>{
+    if((save.wood||0)<20||(save.coins||0)<30){showToast('You need 20 wood and 30 coins to build a ship.');return;}
+    save.wood-=20;save.coins-=30;if(!save.shipsByLevel)save.shipsByLevel={};save.shipsByLevel[String(levelNum)]=Number(save.shipsByLevel[String(levelNum)]||0)+1;
+    const ship=createRaidShip(harbor.x+6,harbor.z+11);ship.traverse(o=>{if(o.isMesh&&o.material?.color)o.material=o.material.clone();});
+    persistSave();updateHUD();audio.coin();showToast('Ship built! Your fleet has '+save.shipsByLevel[String(levelNum)]+' ship(s).');openHarborShipyard(harbor);
+  };
+}
+
+let monsterRaidClock=0, activeMonsterRaid=null;
+function createRaidShip(x,z){
+  const ship=new THREE.Group();
+  const hullMat=new THREE.MeshStandardMaterial({color:0x57351f,roughness:.85}),deckMat=new THREE.MeshStandardMaterial({color:0x9b6738,roughness:.9}),sailMat=new THREE.MeshStandardMaterial({color:0x9b2533,side:THREE.DoubleSide});
+  const hull=new THREE.Mesh(new THREE.ConeGeometry(2.5,7,4),hullMat);hull.rotation.x=Math.PI/2;hull.rotation.y=Math.PI/4;hull.position.y=.15;ship.add(hull);
+  const deck=new THREE.Mesh(new THREE.BoxGeometry(3.1,.22,4.6),deckMat);deck.position.y=.55;ship.add(deck);
+  const mast=new THREE.Mesh(new THREE.CylinderGeometry(.12,.16,4.8,8),deckMat);mast.position.set(0,2.9,0);ship.add(mast);
+  const sail=new THREE.Mesh(new THREE.PlaneGeometry(2.7,3.3),sailMat);sail.position.set(0,3.05,.15);ship.add(sail);
+  ship.position.set(x,.05,z);ship.rotation.y=Math.PI;ship.traverse(o=>{if(o.isMesh)o.castShadow=true;});worldGroup.add(ship);return ship;
+}
+function spawnMonsterRaid(){
+  const ship=createRaidShip(0,66),raid={ship,elapsed:0,landed:false,enemies:[],target:null,damageClock:0};
+  activeMonsterRaid=raid;
+  for(let i=0;i<2;i++){
+    const type=i===0?'orc':'boar',root=new THREE.Group();
+    const placeholder=new THREE.Mesh(new THREE.BoxGeometry(1.1,1.6,1.1),new THREE.MeshStandardMaterial({color:type==='boar'?0x8b5e34:0x64748b}));
+    placeholder.position.y=.6;placeholder.castShadow=true;root.add(placeholder);
+    const x=i===0?-1.8:1.8,z=38.5;root.position.set(x,0,66);root.userData.actionTarget={kind:'enemy',ref:null};worldGroup.add(root);
+    const enemy={type,mesh:root,placeholder,model:null,mixer:null,actions:null,activeAction:null,ox:x,oz:z,x,z:66,hp:type==='boar'?5:5,speed:2.15,phase:0,raid:true,landed:false,raidAttackClock:0};
+    root.userData.actionTarget.ref=enemy;enemies.push(enemy);raid.enemies.push(enemy);loadEnemyModel(enemy);
+  }
+  showToast('⚠️ RAID! Two monsters are arriving by ship!');
+}
+function finishMonsterRaid(){
+  if(!activeMonsterRaid)return;
+  if(activeMonsterRaid.ship){worldGroup.remove(activeMonsterRaid.ship);activeMonsterRaid.ship.traverse(o=>{if(o.isMesh){o.geometry?.dispose();if(o.material?.dispose)o.material.dispose();}});}
+  activeMonsterRaid=null;showToast('Island defended! The monster raid is over.');
+}
+function updateMonsterRaids(dt){
+  if(!activeMonsterRaid){
+    monsterRaidClock+=dt;
+    if(monsterRaidClock>=300){monsterRaidClock=0;spawnMonsterRaid();}
+    return;
+  }
+  const raid=activeMonsterRaid;raid.elapsed+=dt;
+  if(raid.ship){
+    const shipZ=Math.max(42,66-raid.elapsed*3.4);raid.ship.position.z=shipZ;raid.ship.position.x=Math.sin(raid.elapsed*.45)*.6;
+    if(shipZ<=42){raid.ship.position.z=42;raid.landed=true;}
+  }
+  const buildings=kingdomBuildings.filter(b=>b.mesh?.visible&&!b.destroyed);
+  for(const e of raid.enemies){
+    if(e.hp<=0){e.mesh.visible=false;continue;}
+    if(!raid.landed){e.mesh.position.set(e.ox,0,Math.max(42,66-raid.elapsed*3.4));continue;}
+    if(!e.landed){e.x=e.ox;e.z=39;e.mesh.position.set(e.x,0,e.z);e.landed=true;showToast('Two monsters landed! Protect your buildings and farms!');}
+    const target=buildings.slice().sort((a,b)=>{
+      const score=v=>(v.type==='wall'?0:v.type==='defense_tower'?1:v.type==='farm'?2:3)*100+Math.hypot(v.x-e.x,v.z-e.z);
+      return score(a)-score(b);
+    })[0];
+    if(target){
+      const dx=target.x-e.x,dz=target.z-e.z,dist=Math.hypot(dx,dz)||1;
+      if(dist>3.2){e.x+=dx/dist*e.speed*dt;e.z+=dz/dist*e.speed*dt;setEnemyAction(e,'run');}
+      else{
+        setEnemyAction(e,'attack');e.raidAttackClock=(e.raidAttackClock||0)+dt;
+        if(e.raidAttackClock>=1.25){
+          e.raidAttackClock=0;target.hp=Math.max(0,(Number(target.hp)||100)-8);
+          const savedBuilding=kingdomSaveList().find(b=>b.type===target.type&&Math.abs(b.x-target.x)<.1&&Math.abs(b.z-target.z)<.1);if(savedBuilding)savedBuilding.hp=target.hp;
+          const ratio=target.hp/(target.maxHp||100);
+          target.mesh.traverse(o=>{if(o.isMesh&&o.material&&o.material.color){o.material.color.setHex(ratio<.35?0x8b3030:ratio<.7?0xb58b55:(target.type==='farm'?0x79502d:0xffffff));}});
+          showToast(target.type==='farm'?'Monsters are destroying your farm!':'Monsters are attacking your '+target.type+'!');
+          if(target.hp<=0){
+            target.destroyed=true;target.mesh.visible=false;
+            const list=kingdomSaveList(),idx=list.findIndex(b=>b.type===target.type&&Math.abs(b.x-target.x)<.1&&Math.abs(b.z-target.z)<.1);
+            if(idx>=0)list.splice(idx,1);
+            if(target.type==='farm'&&save.farmReadyAt){delete save.farmReadyAt[farmTimerKey(target)];delete save.farmReadyAt[String(levelNum)];}
+            persistSave();updateHUD();showToast('Your '+target.type+' was destroyed!');
+          }
+        }
+      }
+    }else{
+      const dx=player.position.x-e.x,dz=player.position.z-e.z,dist=Math.hypot(dx,dz)||1;
+      if(dist>1.8){e.x+=dx/dist*e.speed*dt;e.z+=dz/dist*e.speed*dt;}
+      else if(pState.hitCooldown<=0){hp-=10;pState.hitCooldown=1.1;pState.lastDamageAt=performance.now()/1000;audio.hit();updateHUD();}
+    }
+    e.mesh.position.set(e.x,0,e.z);e.mesh.rotation.y=Math.atan2(player.position.x-e.x,player.position.z-e.z);
+    if(e.mixer)e.mixer.update(dt);
+  }
+  if(raid.enemies.every(e=>e.hp<=0)){finishMonsterRaid();}
+}
+
+function updateKingdomFighters(dt){
+  for(const fighter of kingdomFighters){
+    fighter.cooldown=Math.max(0,fighter.cooldown-dt);
+    const pos=fighter.mesh.position;
+    const target=enemies.filter(e=>e.hp>0&&e.mesh?.visible).sort((a,b)=>Math.hypot(a.mesh.position.x-pos.x,a.mesh.position.z-pos.z)-Math.hypot(b.mesh.position.x-pos.x,b.mesh.position.z-pos.z))[0];
+    if(!target){pos.x=THREE.MathUtils.damp(pos.x,fighter.ox,1.8,dt);pos.z=THREE.MathUtils.damp(pos.z,fighter.oz,1.8,dt);continue;}
+    const dx=target.mesh.position.x-pos.x,dz=target.mesh.position.z-pos.z,dist=Math.hypot(dx,dz)||1;
+    const range=fighter.role==='archer'?10:2.2,stop=fighter.role==='archer'?7:1.7;
+    if(dist>stop){const troopSpeed=fighter.role==='archer'?4.1:fighter.role==='cavalry'?5.6:3.5;pos.x+=(dx/dist)*troopSpeed*dt;pos.z+=(dz/dist)*troopSpeed*dt;fighter.mesh.rotation.y=Math.atan2(dx,dz);}
+    if(dist<=range&&fighter.cooldown<=0){
+      target.hp-=(fighter.role==='archer'?1.5:fighter.role==='cavalry'?2.1:1.25)*(1+0.2*Number(save.researchByLevel?.[String(levelNum)]||0));fighter.cooldown=fighter.role==='archer'?1.35:.82;
+      fighter.mesh.rotation.y=Math.atan2(dx,dz);
+      if(target.hp<=0&&!target._kingdomRewarded){target._kingdomRewarded=true;target.mesh.visible=false;save.coins=(save.coins||0)+5;persistSave();updateHUD();showToast('Your '+fighter.role+' defeated a monster! +5 coins');}
+    }
+  }
+}
+function updateKingdomDefenses(dt){
+  for(const tower of kingdomBuildings.filter(b=>b.type==='defense_tower'&&b.mesh?.visible&&!b.destroyed)){
+    tower.cooldown=Math.max(0,(tower.cooldown||0)-dt);if(tower.cooldown>0)continue;
+    const target=enemies.filter(e=>e.hp>0&&e.mesh?.visible).sort((a,b)=>Math.hypot(a.mesh.position.x-tower.x,a.mesh.position.z-tower.z)-Math.hypot(b.mesh.position.x-tower.x,b.mesh.position.z-tower.z))[0];
+    if(!target)continue;const distance=Math.hypot(target.mesh.position.x-tower.x,target.mesh.position.z-tower.z);if(distance>24)continue;
+    target.hp-=2.5*(1+0.12*((Number(tower.level)||1)-1));tower.cooldown=1.1;
+    const archer=tower.mesh.children.find(o=>o.isMesh&&o.geometry?.type==='CapsuleGeometry');if(archer){archer.material.emissive?.setHex(0x553311);setTimeout(()=>archer.material.emissive?.setHex(0x000000),160);}
+    if(target.hp<=0&&!target._towerRewarded){target._towerRewarded=true;target.mesh.visible=false;save.coins=(save.coins||0)+3;persistSave();updateHUD();showToast('Defense tower eliminated a monster! +3 coins');}
+  }
+}
+function updateKingdomTradeRoutes(dt){
+  const key=String(levelNum);
+  if(!save.tradeRoutesByLevel?.[key])return;
+  const hasHarbor=kingdomSaveList().some(b=>b.type==='harbor');
+  const partner=(save.completedLevels||[]).concat(save.islandConquests||[]).find(lv=>Number(lv)!==levelNum);
+  if(!hasHarbor||!partner){save.tradeRoutesByLevel[key]=false;persistSave();return;}
+  if(!save.tradeRouteProgressByLevel)save.tradeRouteProgressByLevel={};
+  save.tradeRouteProgressByLevel[key]=(Number(save.tradeRouteProgressByLevel[key])||0)+dt;
+  if(save.tradeRouteProgressByLevel[key]>=60){
+    save.tradeRouteProgressByLevel[key]-=60;
+    save.coins=(save.coins||0)+5;save.wood=(save.wood||0)+2;save.stones=(save.stones||0)+2;
+    persistSave();updateHUD();showToast('Trade ship arrived from Island '+partner+'! +5 coins, +2 wood, +2 stone.');
+  }
+}
+function updateFarmGrowthVisuals(){
+  for(const farm of kingdomBuildings.filter(b=>b.type==='farm'&&b.mesh?.visible&&!b.destroyed)){
+    const parts=farm.mesh.userData?.farmCropParts;if(!parts?.length)continue;
+    const farmCount=kingdomSaveList().filter(b=>b.type==='farm').length,readyAt=Number(save.farmReadyAt?.[farmTimerKey(farm)]||(farmCount===1?save.farmReadyAt?.[String(levelNum)]:0)||0),remaining=Math.max(0,readyAt-Date.now()),progress=readyAt?THREE.MathUtils.clamp(1-remaining/180000,0,1):1;
+    const growth=.08+.92*progress;
+    for(const part of parts){part.mesh.scale.y=part.baseScaleY*growth;part.mesh.position.y=.18+(part.baseY-.18)*growth;}
+  }
+}
+
+function updateKingdomConstruction(dt){
+  for(let i=kingdomBuildAnimations.length-1;i>=0;i--){
+    const a=kingdomBuildAnimations[i];a.elapsed+=dt;const p=Math.min(1,a.elapsed/a.duration);
+    const visibleCount=Math.max(1,Math.ceil(p*a.parts.length));
+    a.parts.forEach((part,index)=>{part.visible=index<visibleCount;});
+    if(p>=1){a.parts.forEach(part=>{part.visible=true;});kingdomBuildAnimations.splice(i,1);showToast('Construction completed!');audio.win();}
+  }
+}
+
+
+function islandThreatInfo(level){
+  const count=2+Math.floor(level/8);
+  return {count,orcs:Math.ceil(count/2),boars:Math.floor(count/2),world:Math.floor((level-1)/10)};
+}
+function openIslandMap(selectedLevel=levelNum){
+  if(!playing)return;
+  paused=true;
+  let selected=Math.max(1,Math.min(50,Number(selectedLevel)||1));
+  // Spread all 50 islands across the full ocean in a readable 10 x 5 archipelago.
+  // Every island receives its own non-overlapping map position on small screens too.
+  const nodes=Array.from({length:50},(_,index)=>{
+    const lv=index+1,region=Math.floor(index/10),local=index%10,threat=islandThreatInfo(lv);
+    const x=5+(local*10),y=12+(region*19);
+    const classes=['world-map-node'];
+    if(lv===levelNum)classes.push('current');
+    if((save.completedLevels||[]).includes(lv)||(save.islandConquests||[]).includes(lv))classes.push('done');
+    if(lv===selected)classes.push('selected');
+    if(threat.count>=6)classes.push('enemy-heavy');
+    return '<button type="button" class="'+classes.join(' ')+'" style="left:'+x+'%;top:'+y+'%" data-island="'+lv+'" aria-label="Island '+lv+', '+threat.count+' monsters" title="Island '+lv+'">'+lv+'<span class="world-map-enemy-count" aria-hidden="true">'+threat.count+'</span></button>';
+  }).join('');
+  const routeSvg='<svg class="world-map-routes" viewBox="0 0 1000 600" preserveAspectRatio="none" aria-hidden="true"><path d="M50 72 H950 M50 186 H950 M50 300 H950 M50 414 H950 M50 528 H950"/><path d="M50 72 C240 120 310 140 500 186 S760 250 950 300 M50 186 C260 230 330 260 500 300 S760 360 950 414 M50 300 C250 350 340 380 500 414 S760 470 950 528"/></svg>';
+  const regions='<span class="world-map-region-label" style="left:7%;top:7%">Western Isles</span><span class="world-map-region-label" style="left:28%;top:5%">Northern Reach</span><span class="world-map-region-label" style="left:66%;top:8%">Eastern Crown</span><span class="world-map-region-label" style="left:40%;top:88%">Southern Expanse</span>';
+  openModal('<div class="world-map-content"><div class="world-map-head"><div><h2>WORLD MAP • THE LOST KINGDOM</h2><p class="world-map-sub">All 50 islands • Tap any island to inspect its monster forces.</p></div><button type="button" class="btn secondary world-map-back" id="world-map-back">← BACK TO ISLAND</button></div><div class="world-map-layout"><div class="world-map-ocean">'+routeSvg+regions+nodes+'</div><aside class="world-map-detail" id="world-map-detail"></aside></div></div>');
+  modalContent.closest('.modal').classList.add('world-map-modal');
+  const renderDetail=()=>{
+    const threat=islandThreatInfo(selected),live=selected===levelNum?enemies.filter(e=>e.hp>0):null;
+    const patrols=live?live.map(e=>({type:e.type,x:e.mesh.position.x,z:e.mesh.position.z})):Array.from({length:threat.count},(_,i)=>({type:i%2===0?'orc':'boar',x:Math.cos((i/threat.count)*Math.PI*2)*15,z:Math.sin((i/threat.count)*Math.PI*2)*15}));
+    const orcs=patrols.filter(e=>e.type==='orc').length,boars=patrols.filter(e=>e.type==='boar').length;
+    const complete=(save.completedLevels||[]).includes(selected)||(save.islandConquests||[]).includes(selected);
+    const dots=patrols.map(e=>'<i class="enemy-radar-dot '+e.type+'" style="left:'+Math.max(8,Math.min(92,50+e.x*1.55))+'%;top:'+Math.max(8,Math.min(92,50+e.z*1.55))+'%" title="'+e.type+'"></i>').join('');
+    document.getElementById('world-map-detail').innerHTML='<h3>🏝️ Island '+selected+'</h3><p class="hint-text">'+WORLDS[threat.world].name+'</p><div class="island-enemy-radar">'+dots+'</div><div class="island-map-legend"><span>🔴 Orcs</span> <span>🟠 Boars</span></div><div class="threat"><span>👹 Orcs</span><strong>'+orcs+'</strong></div><div class="threat"><span>🐗 Wild boars</span><strong>'+boars+'</strong></div><div class="threat"><span>⚔️ Total monsters</span><strong>'+patrols.length+'</strong></div><div class="threat"><span>🧭 Status</span><strong>'+(selected===levelNum?'Your island':complete?'Conquered':'Monster-held')+'</strong></div><button class="btn" id="travel-to-island">Travel to Island '+selected+'</button>';
+    document.querySelectorAll('[data-island]').forEach(b=>b.classList.toggle('selected',Number(b.dataset.island)===selected));
+    document.getElementById('travel-to-island').onclick=()=>{const target=selected,sourceLevel=String(levelNum),targetLevel=String(target),unlocked=target===levelNum||complete||(target===Math.min(50,levelNum+1)&&(save.completedLevels||[]).includes(target-1));if(!unlocked){showToast('Conquer the previous island before sailing here.');return;}if(target!==levelNum){const hasHarbor=kingdomSaveList().some(b=>b.type==='harbor');if(!hasHarbor){showToast('Build a harbor and shipyard before sailing to another island.');return;}if(Number(save.shipsByLevel?.[sourceLevel]||0)<1){showToast('Visit your harbor and build at least one ship before sailing.');return;}if((save.food||0)<5){showToast('You need 5 food blocks to provision the voyage.');return;}save.food-=5;persistSave();updateHUD();}screenModal.classList.add('hidden');modalContent.closest('.modal').classList.remove('world-map-modal');const troopCount=Number(save.fightersByLevel?.[sourceLevel]||0),archerCount=Number(save.archersByLevel?.[sourceLevel]||0),cavalryCount=Number(save.cavalryByLevel?.[sourceLevel]||0);if(target!==levelNum){if(!save.fightersByLevel)save.fightersByLevel={};if(!save.archersByLevel)save.archersByLevel={};if(!save.cavalryByLevel)save.cavalryByLevel={};// Merge the sailing army into the destination garrison instead of overwriting troops already stationed there.
+save.fightersByLevel[targetLevel]=Math.max(0,Number(save.fightersByLevel[targetLevel])||0)+troopCount;save.archersByLevel[targetLevel]=Math.max(0,Number(save.archersByLevel[targetLevel])||0)+archerCount;save.cavalryByLevel[targetLevel]=Math.max(0,Number(save.cavalryByLevel[targetLevel])||0)+cavalryCount;save.fightersByLevel[sourceLevel]=0;save.archersByLevel[sourceLevel]=0;save.cavalryByLevel[sourceLevel]=0;persistSave();}openModal('<div style="text-align:center;padding:28px 12px"><div style="font-size:64px;animation:shipSail 1.4s ease-in-out infinite alternate">⛵</div><h2>Voyage to Island '+target+'</h2><p class="hint-text">Your ship is carrying '+troopCount+' soldiers, including '+archerCount+' archers and '+cavalryCount+' cavalry.</p><style>@keyframes shipSail{from{transform:translateX(-34px) rotate(-5deg)}to{transform:translateX(34px) rotate(5deg)}}</style></div>');setTimeout(()=>{if(save.selectedCharacter)startGame(target);else showCharacterSelect(target);},1500);};
+  };
+  document.querySelectorAll('[data-island]').forEach(b=>b.onclick=()=>{selected=Number(b.dataset.island);renderDetail();});
+  document.getElementById('world-map-back').onclick=()=>{closeModal();};
+  renderDetail();
+}
+function openBridgeModal() {
+  if(!playing||paused||!bridge)return;
+  if(bridgeBuilt){showToast('The bridge is complete. Cross to the next island!');return;}
+  paused=true;const woodNeed=Math.max(0,bridge.woodCost-(save.wood||0)),stoneNeed=Math.max(0,bridge.stoneCost-(save.stones||0)),ready=woodNeed===0&&stoneNeed===0;
+  openModal(`<h2>Build the Island Bridge</h2><p class="hint-text">Gather materials, then construct a sturdy bridge to reach the next island.</p><div class="inv-grid"><div class="inv-item">🪵 Wood required<div class="inv-val">${save.wood||0} / ${bridge.woodCost}</div></div><div class="inv-item">🪨 Stones required<div class="inv-val">${save.stones||0} / ${bridge.stoneCost}</div></div></div>${ready?'<p class="hint-text">You have everything needed. Construction takes a few seconds.</p>':`<p class="hint-text">Still needed: ${woodNeed} wood and ${stoneNeed} stones. Keep exploring and collecting.</p>`}<div class="modal-footer"><button class="btn secondary" id="bridge-close">Close</button><button class="btn" id="bridge-build" ${ready?'':'disabled style="opacity:.45;cursor:not-allowed"'}>Build Bridge</button></div>`);
+  document.getElementById('bridge-close').onclick=closeModal;document.getElementById('bridge-build').onclick=()=>{if(ready){closeModal();startBridgeConstruction();}};
+}
+function startBridgeConstruction() {
+  if(!bridge||bridgeBuilt||(save.wood||0)<bridge.woodCost||(save.stones||0)<bridge.stoneCost){openBridgeModal();return;}
+  save.wood-=bridge.woodCost;save.stones-=bridge.stoneCost;save.bridgeLevels=[...new Set([...(save.bridgeLevels||[]),levelNum])];persistSave();updateHUD();
+  bridgeBuildTimer=0;bridge.building=true;bridge.site.visible=false;bridge.parts.forEach(p=>p.visible=false);showToast('Building bridge... foundations and planks are being placed!');audio.coin();
+}
+function updateBridgeConstruction(dt) {
+  if(!bridge||!bridge.building)return;bridgeBuildTimer+=dt;const progress=Math.min(1,bridgeBuildTimer/6);
+  bridge.parts.forEach((part,i)=>{part.visible=progress>=(i+1)/bridge.parts.length;});
+  if(progress>=1){bridge.building=false;bridgeBuilt=true;showToast('Bridge completed! Cross to the next island.');audio.win();updateHUD();}
+}
+
+function addGrassCover(radius,count,seed){
+  const turf=new THREE.Mesh(new THREE.CircleGeometry(radius,64),new THREE.MeshStandardMaterial({color:0x4f963f,roughness:1}));
+  turf.rotation.x=-Math.PI/2;turf.position.y=.045;turf.receiveShadow=true;worldGroup.add(turf);
+  const bladeGeo=new THREE.ConeGeometry(.065,.38,3);
+  const bladeMat=new THREE.MeshStandardMaterial({color:0x5a9e42,roughness:1});
+  const blades=new THREE.InstancedMesh(bladeGeo,bladeMat,count);
+  const rng=seededRand(seed),dummy=new THREE.Object3D();
+  for(let i=0;i<count;i++){
+    const a=rng()*Math.PI*2,r=Math.sqrt(rng())*radius*.985;
+    dummy.position.set(Math.cos(a)*r,.22,Math.sin(a)*r);
+    dummy.rotation.set((rng()-.5)*.18,rng()*Math.PI*2,(rng()-.5)*.18);
+    const scale=.55+rng()*.9;dummy.scale.set(scale,scale,scale);dummy.updateMatrix();blades.setMatrixAt(i,dummy.matrix);
+  }
+  blades.instanceMatrix.needsUpdate=true;blades.frustumCulled=false;worldGroup.add(blades);
+}
+
+function buildLevel(num) {
+  levelNum = Math.max(1, Math.min(50, num));
+  const worldIdx = Math.floor((levelNum - 1) / 10);
+  const wCfg = WORLDS[worldIdx];
+  const rand = seededRand(levelNum * 1337 + 7);
+
+  scene.remove(worldGroup);
+  worldGroup = new THREE.Group();
+  scene.add(worldGroup);
+
+  collectibles = []; enemies = []; npcs = []; altars = []; trees = []; rocks = []; obstacles = [];
+  kingdomBuildings = []; kingdomFighters = []; kingdomBuildAnimations = []; monsterRaidClock=0; activeMonsterRaid=null;
+  portal = null; waterMesh = null; bridge = null; bridgeBuilt = false; bridgeBuildTimer = 0;
+  levelArtifacts = 0;
+  levelArtifactsTotal = 2 + Math.min(4, Math.floor((levelNum - 1) / 10));
+  altarSolved = (levelNum % 2 === 1);
+  maxHp = 150; hp = maxHp; stamina = maxStamina(); pState.lastDamageAt = 0; pState.hudTimer = 0;
+
+  scene.background = new THREE.Color(wCfg.sky);
+  scene.fog = new THREE.FogExp2(wCfg.fog, 0.011);
+
+  // Keep a visible sandy shoreline, with a lush grassy interior on every island.
+  const beachMat=new THREE.MeshStandardMaterial({color:0xd8c18c,roughness:1});
+  const island = new THREE.Mesh(new THREE.CylinderGeometry(48, 56, 6, 40), beachMat);
+  island.position.y = -3; island.receiveShadow = true; worldGroup.add(island);
+  addGrassCover(41.2,520,levelNum*791+11);
+
+  waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(240, 240, 24, 24), new THREE.MeshStandardMaterial({ color: wCfg.water, transparent: true, opacity: 0.82, roughness: 0.25 }));
+  waterMesh.rotation.x = -Math.PI / 2; waterMesh.position.y = -0.8; worldGroup.add(waterMesh);
+  const farIsland = new THREE.Mesh(new THREE.CylinderGeometry(30,36,6,36),beachMat); farIsland.position.set(0,-3,-85); farIsland.receiveShadow=true; worldGroup.add(farIsland);
+  const farRim = new THREE.Mesh(new THREE.TorusGeometry(29.2,0.65,8,56),beachMat); farRim.rotation.x=Math.PI/2;farRim.position.set(0,-0.08,-85);worldGroup.add(farRim);
+  const farGrass=new THREE.Mesh(new THREE.CircleGeometry(25.2,56),new THREE.MeshStandardMaterial({color:0x4f963f,roughness:1}));farGrass.rotation.x=-Math.PI/2;farGrass.position.set(0,0.045,-85);farGrass.receiveShadow=true;worldGroup.add(farGrass);
+
+  for (let i = 0; i < 56 + worldIdx * 6; i++) {
+    const angle = rand() * Math.PI * 2, dist = 16 + rand() * 29;
+    const tx = Math.cos(angle) * dist, tz = Math.sin(angle) * dist;
+    if (Math.abs(tx) < 5 && tz < -9) { i--; continue; }
+    const g = createNaturalTree(rand, wCfg.tree);
+    g.userData.actionTarget = { kind: 'tree', ref: null };
+    g.position.set(tx, 0, tz); worldGroup.add(g);
+    // Alternate realistic oak and pine assets; retain the procedural tree if loading fails.
+    replaceWithTreeModel(g, (i + levelNum) % 2 === 0 ? 'oak' : 'pine');
+    const stump = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.72, 12), new THREE.MeshStandardMaterial({ color: 0x8b5a32 })); stump.position.set(tx, 0.36, tz); stump.visible = false; stump.castShadow = true; worldGroup.add(stump);
+    const treeKey = `${levelNum}:${Math.round(tx)}:${Math.round(tz)}`;
+    const alreadyChopped = (save.choppedTrees || []).includes(treeKey);
+    g.visible = !alreadyChopped; stump.visible = alreadyChopped;
+    const treeRef = { group: g, stump, x: tx, z: tz, r: alreadyChopped ? 0 : 0.9, hits: alreadyChopped ? 3 : 0, felled: alreadyChopped, phase: rand() * Math.PI * 2 };
+    g.userData.actionTarget.ref = treeRef; trees.push(treeRef);
+  }
+
+  if(!Array.isArray(save.brokenRocks))save.brokenRocks=[];
+  for (let i = 0; i < 32 + worldIdx * 2; i++) {
+    const a = rand() * Math.PI * 2, d = 10 + rand() * 33, rx = Math.cos(a) * d, rz = Math.sin(a) * d;
+    const rock = new THREE.Group();
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x777d83, roughness: 0.94 });
+    const rockMesh = new THREE.Mesh(new THREE.DodecahedronGeometry(0.72 + rand() * 0.38, 0), rockMat);
+    rockMesh.scale.set(1.15, 0.82, 0.95); rockMesh.position.y = 0.58; rockMesh.rotation.set(rand() * 0.3, rand() * Math.PI, rand() * 0.2); rockMesh.castShadow = true; rockMesh.receiveShadow = true; rock.add(rockMesh);
+    const rockKey = `${levelNum}:${i}`, alreadyBroken = save.brokenRocks.includes(rockKey);
+    rock.position.set(rx, 0, rz); rock.visible = !alreadyBroken; rock.userData.actionTarget = { kind: 'rock', ref: null }; worldGroup.add(rock);
+    const rockRef = { group: rock, mesh: rockMesh, x: rx, z: rz, key: rockKey, hits: alreadyBroken ? 3 : 0, broken: alreadyBroken, r: alreadyBroken ? 0 : 0.8 };
+    rock.userData.actionTarget.ref = rockRef; rocks.push(rockRef);
+  }
+
+  for (let i = 0; i < 6; i++) {
+    const angle = (i / 6) * Math.PI * 2 + rand() * 0.4, dist = 9 + rand() * 14;
+    const px = Math.cos(angle) * dist, pz = Math.sin(angle) * dist;
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.5 + rand() * 2.5, 1.8), new THREE.MeshStandardMaterial({ color: worldIdx === 2 ? 0x6b4423 : 0x8f8a7e }));
+    pillar.position.set(px, 1.25, pz); pillar.castShadow = true; pillar.receiveShadow = true;
+    worldGroup.add(pillar); obstacles.push({ x: px, z: pz, r: 1.25 });
+  }
+
+  for (let i = 0; i < 8 + (levelNum % 5); i++) { const a = rand() * Math.PI * 2, r = 7 + rand() * 36; spawnCollectible('coin', Math.cos(a) * r, Math.sin(a) * r); }
+  for (let i = 0; i < 3; i++) { const a = rand() * Math.PI * 2, r = 10 + rand() * 33; spawnCollectible('gem', Math.cos(a) * r, Math.sin(a) * r); }
+  for (let i = 0; i < levelArtifactsTotal; i++) { const a = (i / levelArtifactsTotal) * Math.PI * 2 + 0.3, r = 16 + rand() * 10; spawnCollectible('artifact', Math.cos(a) * r, Math.sin(a) * r); }
+
+  const npc = new THREE.Mesh(new THREE.CapsuleGeometry(0.45, 1.2, 4, 8), new THREE.MeshStandardMaterial({ color: 0x10b981 }));
+  npc.position.set(4.5, 1.05, 4.5); npc.castShadow = true; worldGroup.add(npc);
+  npcs.push({ mesh: npc, x: 4.5, z: 4.5, text: NPCS_LINES[levelNum % NPCS_LINES.length] });
+
+  if (!altarSolved) {
+    const altar = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.4, 1.2, 6), new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x4c1d95, emissiveIntensity: 0.6 }));
+    altar.position.set(-8, 0.6, -8); altar.castShadow = true; worldGroup.add(altar);
+    altars.push({ mesh: altar, x: -8, z: -8, solved: false, puzzle: PUZZLES[levelNum % PUZZLES.length] });
+  }
+
+  for (let i = 0; i < 2 + Math.floor(levelNum / 8); i++) {
+    const a = (i / (2 + Math.floor(levelNum / 8))) * Math.PI * 2;
+    const ex = Math.cos(a) * 15, ez = Math.sin(a) * 15;
+    const type = i % 2 === 0 ? 'orc' : 'boar';
+    const enemyRoot = new THREE.Group();
+    const placeholder = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.6, 1.1), new THREE.MeshStandardMaterial({ color: type === 'boar' ? 0x8b5e34 : 0x64748b }));
+    placeholder.position.y = type === 'orc' ? 0.4 : 0.8; if (type === 'orc') placeholder.scale.setScalar(0.5); placeholder.castShadow = true; enemyRoot.add(placeholder);
+    enemyRoot.position.set(ex, 0, ez); enemyRoot.userData.actionTarget = { kind: 'enemy', ref: null }; worldGroup.add(enemyRoot);
+    const enemy = { type, mesh: enemyRoot, placeholder, model: null, mixer: null, actions: null, activeAction: null, ox: ex, oz: ez, x: ex, z: ez, hp: type === 'boar' ? 3 : 2, speed: (type === 'boar' ? 2.75 : 2.25) + worldIdx * 0.25, phase: rand() * Math.PI * 2 };
+    enemyRoot.userData.actionTarget.ref = enemy; enemies.push(enemy); loadEnemyModel(enemy);
+  }
+
+  const bridgeGroup=new THREE.Group();worldGroup.add(bridgeGroup);const plankMat=new THREE.MeshStandardMaterial({color:0x80512e,roughness:0.9}),supportMat=new THREE.MeshStandardMaterial({color:0x5b3924,roughness:0.95}),ropeMat=new THREE.MeshStandardMaterial({color:0xb99a62,roughness:0.95}),bridgeParts=[];
+  for(let i=0;i<10;i++){const z=-33.5-i*4.05,support=new THREE.Mesh(new THREE.BoxGeometry(5.2,0.42,0.62),supportMat);support.position.set(0,-0.05,z);support.castShadow=true;bridgeGroup.add(support);bridgeParts.push(support);
+    for(let j=0;j<5;j++){const plank=new THREE.Mesh(new THREE.BoxGeometry(0.94,0.2,3.9),plankMat);plank.position.set(-1.92+j*0.96,0.24,z);plank.castShadow=true;plank.receiveShadow=true;bridgeGroup.add(plank);bridgeParts.push(plank);}
+    for(const side of [-1,1]){const post=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.13,1.35,7),plankMat);post.position.set(side*2.38,0.72,z);post.castShadow=true;bridgeGroup.add(post);bridgeParts.push(post);if(i<9){const rail=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,4.1,6),ropeMat);rail.position.set(side*2.38,1.18,z-2.02);rail.rotation.x=Math.PI/2;bridgeGroup.add(rail);bridgeParts.push(rail);}}
+  }
+  const site=new THREE.Group(),siteRing=new THREE.Mesh(new THREE.TorusGeometry(2.1,0.18,8,28),new THREE.MeshStandardMaterial({color:0xf5c542,emissive:0x8a5b10,emissiveIntensity:0.35})),siteStone=new THREE.Mesh(new THREE.CylinderGeometry(0.75,0.95,0.48,8),new THREE.MeshStandardMaterial({color:0x777d83,roughness:0.95})),siteMarker=new THREE.Mesh(new THREE.OctahedronGeometry(0.42),new THREE.MeshStandardMaterial({color:0xf5c542,emissive:0x8a5b10,emissiveIntensity:0.45}));
+  siteRing.rotation.x=Math.PI/2;siteRing.position.y=0.16;site.add(siteRing);siteStone.position.y=0.24;site.add(siteStone);siteMarker.position.y=1.05;site.add(siteMarker);site.position.set(0,0,-29.2);site.userData.actionTarget={kind:'bridge',ref:{x:0,z:-29.2}};worldGroup.add(site);
+  bridgeBuilt=(save.bridgeLevels||[]).includes(levelNum);bridge={group:bridgeGroup,parts:bridgeParts,site,woodCost:12,stoneCost:8,building:false};bridgeParts.forEach(p=>p.visible=bridgeBuilt);site.visible=!bridgeBuilt;
+  const portalGroup = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.28, 12, 24), new THREE.MeshStandardMaterial({ color: 0xf5c542, metalness: 0.7 }));
+  ring.position.y = 2.2;
+  const inner = new THREE.Mesh(new THREE.CircleGeometry(1.9, 20), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.35, side: THREE.DoubleSide }));
+  inner.position.y = 2.2;
+  portalGroup.add(ring, inner); portalGroup.position.set(0, 0, -85); worldGroup.add(portalGroup);
+  portal = { group: portalGroup, inner, x: 0, z: -85 };
+
+  player.position.set(0, 0, 12); pState.velY = 0; pState.onGround = true; pState.yaw = Math.PI; pState.camYaw = 0; pState.autoTarget = null; pState.autoActionCooldown = 0;
+  restoreKingdomForLevel();
+  updateHUD();
+  showToast(`${wCfg.name} — Level ${levelNum}`);
+}
+
+function spawnCollectible(type, x, z) {
+  let m;
+  if (type === 'coin') {
+    const coin = new THREE.Group();
+    const edge = new THREE.Mesh(new THREE.CylinderGeometry(0.47, 0.47, 0.13, 32), new THREE.MeshStandardMaterial({ color: 0xd69b16, metalness: 0.82, roughness: 0.28 }));
+    // Lay the coin flat on the ground for the angled top-down camera.
+    edge.castShadow = true; coin.add(edge);
+    const texture = new THREE.TextureLoader().load('./images/treasure-island/danat-coin.png');
+    texture.colorSpace = THREE.SRGBColorSpace;
+    const faceMaterial = new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+    const topFace = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.88), faceMaterial);
+    topFace.rotation.x = -Math.PI / 2; topFace.position.y = 0.071; coin.add(topFace);
+    const bottomFace = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.88), faceMaterial);
+    bottomFace.rotation.x = -Math.PI / 2; bottomFace.position.y = -0.071; coin.add(bottomFace);
+    coin.traverse(part => { if (part.isMesh) part.castShadow = true; });
+    m = coin;
+  } else {
+    const geo = type === 'gem' ? new THREE.OctahedronGeometry(0.5) : new THREE.DodecahedronGeometry(0.75);
+    const mat = type === 'gem' ? new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.4 }) : new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.6 });
+    m = new THREE.Mesh(geo, mat); m.castShadow = true;
+  }
+  m.position.set(x, type === 'coin' ? 0.18 : 1.1, z); worldGroup.add(m);
+  collectibles.push({ type, mesh: m, x, z, got: false });
+}
+
+function showToast(msg) {
+  const el = document.getElementById('toast'); el.textContent = msg; el.classList.add('show');
+  clearTimeout(showToast._t); showToast._t = setTimeout(() => el.classList.remove('show'), 2600);
+}
+function updateHUD() {
+  const wIdx = Math.floor((levelNum - 1) / 10);
+  document.getElementById('hud-level').textContent = `L${levelNum} • ${WORLDS[wIdx].name}`;
+  document.getElementById('hud-objective').textContent = `${t('artifacts')}: ${levelArtifacts}/${levelArtifactsTotal}${!altarSolved ? ' + Altar' : ''} • Bridge: ${bridgeBuilt ? 'READY' : '12 wood / 8 stones'}`;
+  document.getElementById('hud-coins').textContent = save.coins;
+  document.getElementById('hud-gems').textContent = save.gems;
+  document.getElementById('hud-artifacts').textContent = `${levelArtifacts}/${levelArtifactsTotal}`;
+  document.getElementById('hud-wood').textContent = save.wood || 0;
+  document.getElementById('hud-stones').textContent = save.stones || 0;
+  document.getElementById('hud-food').textContent = save.food || 0;
+  const kingdomButton = document.getElementById('btn-hud-kingdom');
+  if (kingdomButton) kingdomButton.textContent = '🏰 ' + (save.kingdomByLevel?.[String(levelNum)] || []).length + ' • ⚔️ ' + Number(save.fightersByLevel?.[String(levelNum)] || 0);
+  const hpRatio = Math.max(0, Math.min(1, hp / maxHp));
+  const staminaCap = maxStamina();
+  const staminaRatio = Math.max(0, Math.min(1, stamina / staminaCap));
+  document.getElementById('hp-fill').style.width = `${hpRatio * 100}%`;
+  document.getElementById('hp-text').textContent = `${Math.ceil(hp)}/${maxHp}`;
+  document.getElementById('stamina-fill').style.width = `${staminaRatio * 100}%`;
+  document.getElementById('stamina-text').textContent = `${Math.ceil(stamina)}/${staminaCap}`;
+}
+
+const keys = {};
+window.addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'Space') tryJump(); if (e.code === 'KeyE') tryInteract(); if (e.code === 'Escape' && playing) togglePause(); });
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+let dragging = false, lastX = 0, touchMovePointerId = null, moveTarget = null;
+let cameraZoom = 24;
+const activeTouchPointers = new Map();
+let pinchStartDistance = 0, pinchStartZoom = cameraZoom;
+function touchPairDistance(){
+  const pts=[...activeTouchPointers.values()];
+  return pts.length<2?0:Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);
+}
+let touchStartX = 0, touchStartY = 0, touchSteeringEnabled = false;
+const touchSteer = { x: 0, z: 0 };
+const moveRaycaster = new THREE.Raycaster();
+const movePointer = new THREE.Vector2();
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const groundHit = new THREE.Vector3();
+
+function setTouchMoveTarget(e) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  movePointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  movePointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  moveRaycaster.setFromCamera(movePointer, camera);
+  if (moveRaycaster.ray.intersectPlane(groundPlane, groundHit)) {
+    let tx = groundHit.x, tz = groundHit.z;
+    if (!bridgeBuilt) {
+      const distance = Math.hypot(tx, tz), limit = 45.5;
+      if (distance > limit) { const scale = limit / distance; tx *= scale; tz *= scale; }
+    } else {
+      const onBridgeDeck = tz <= -30 && tz >= -77;
+      const onFarIsland = Math.hypot(tx, tz + 85) <= 30;
+      if (onBridgeDeck) tx = THREE.MathUtils.clamp(tx, -2.0, 2.0);
+      else if (!onFarIsland) {
+        const distance = Math.hypot(tx, tz), limit = 45.5;
+        if (distance > limit) { const scale = limit / distance; tx *= scale; tz *= scale; }
+      }
+    }
+    moveTarget = { x: tx, z: tz };
+  }
+}
+
+canvas.addEventListener('pointerdown', e => {
+  if (!playing) return;
+  if(pendingKingdomBuild){
+    e.preventDefault();
+    const rect=canvas.getBoundingClientRect();movePointer.x=((e.clientX-rect.left)/rect.width)*2-1;movePointer.y=-((e.clientY-rect.top)/rect.height)*2+1;moveRaycaster.setFromCamera(movePointer,camera);
+    const groundPoint=new THREE.Vector3();if(!moveRaycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),groundPoint)){showToast('Choose a visible ground location.');return;}
+    const {type,cost}=pendingKingdomBuild,x=THREE.MathUtils.clamp(groundPoint.x,-46,46),z=THREE.MathUtils.clamp(groundPoint.z,-46,46);
+    if(buildKingdomStructure(type,cost,x,z)){cancelKingdomPlacement();}return;
+  }
+  if(paused)return;
+  if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+    activeTouchPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if (activeTouchPointers.size === 2) {
+      pinchStartDistance = Math.max(1,touchPairDistance());
+      pinchStartZoom = cameraZoom;
+      touchMovePointerId = null; touchSteer.x = touchSteer.z = 0; touchSteeringEnabled = false;
+      moveTarget = null; pState.autoTarget = null;
+      if (canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId);
+      e.preventDefault(); return;
+    }
+    if (activeTouchPointers.size > 2) { e.preventDefault(); return; }
+  }
+  const rect = canvas.getBoundingClientRect(); movePointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1; movePointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1; moveRaycaster.setFromCamera(movePointer, camera);
+  const hit = moveRaycaster.intersectObjects(worldGroup.children, true).find(h => { let o = h.object; while (o && o !== worldGroup) { if (o.userData && o.userData.actionTarget) return true; o = o.parent; } return false; });
+  if (hit) { let o = hit.object; while (o && o !== worldGroup && !(o.userData && o.userData.actionTarget)) o = o.parent; const actionTarget = o && o.userData.actionTarget; if (actionTarget && actionTarget.ref) { pState.autoTarget = actionTarget; pState.autoActionCooldown = 0; moveTarget = null; if (e.pointerType === 'touch' || e.pointerType === 'pen') { touchMovePointerId = e.pointerId; touchSteeringEnabled = false; touchSteer.x = touchSteer.z = 0; if (canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId); } return; } }
+  pState.autoTarget = null;
+  if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+    touchMovePointerId = e.pointerId; touchStartX = e.clientX; touchStartY = e.clientY;
+    // Touch input uses a world destination that follows the finger. A tap leaves
+    // that destination active after release; dragging continuously updates it.
+    touchSteeringEnabled = false; touchSteer.x = touchSteer.z = 0;
+    if (canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId);
+    setTouchMoveTarget(e);
+  } else { dragging = true; lastX = e.clientX; }
+});
+function endTouchMove(e) {
+  activeTouchPointers.delete(e.pointerId);
+  if (e.pointerId === touchMovePointerId) {
+    touchMovePointerId = null; touchSteer.x = touchSteer.z = 0; touchSteeringEnabled = false;
+  }
+  if (activeTouchPointers.size < 2) pinchStartDistance = 0;
+}
+window.addEventListener('pointerup', e => {
+  endTouchMove(e);
+  if (e.pointerType !== 'touch' && e.pointerType !== 'pen') dragging = false;
+});
+window.addEventListener('pointercancel', e => {
+  endTouchMove(e);
+  dragging = false;
+});
+window.addEventListener('pointermove', e => {
+  if (activeTouchPointers.has(e.pointerId)) activeTouchPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if (activeTouchPointers.size >= 2 && playing && !paused) {
+    const distance=touchPairDistance();
+    if(pinchStartDistance>0 && distance>0) cameraZoom=THREE.MathUtils.clamp(pinchStartZoom*pinchStartDistance/distance,12,42);
+    e.preventDefault(); return;
+  }
+  if (e.pointerId === touchMovePointerId && playing && !paused && (e.pointerType === 'touch' || e.pointerType === 'pen')) {
+    // Keep moving toward the latest finger position instead of switching to a
+    // temporary steering vector that gets cleared on pointer release.
+    setTouchMoveTarget(e);
+  } else if (dragging && playing && !paused && e.pointerType !== 'touch' && e.pointerType !== 'pen') {
+    pState.camYaw -= (e.clientX - lastX) * 0.006;
+    lastX = e.clientX;
+  }
+});
+document.getElementById('btn-jump').addEventListener('pointerdown', tryJump);
+const sprintBtn = document.getElementById('btn-sprint');
+sprintBtn.addEventListener('pointerdown', e => { e.preventDefault(); pState.sprint = !pState.sprint; sprintBtn.classList.toggle('active', pState.sprint); });
+
+function tryJump() { if (playing && !paused && pState.onGround) { pState.velY = 9.8; pState.onGround = false; audio.jump(); } }
+function farmTimerKey(farm){return String(levelNum)+':'+Math.round(farm?.x||0)+':'+Math.round(farm?.z||0);}
+function harvestFarmCrop(farm){
+  if(!farm||!farm.mesh?.visible)return false;
+  if(!save.farmReadyAt)save.farmReadyAt={};
+  const key=farmTimerKey(farm),legacy=String(levelNum),readyAt=Number(save.farmReadyAt[key]||(save.farmReadyAt[legacy]&&kingdomSaveList().filter(b=>b.type==='farm').length===1?save.farmReadyAt[legacy]:0)||0),remaining=readyAt-Date.now();
+  if(remaining>0){showToast('Crops are still growing. Ready in '+Math.ceil(remaining/1000)+' seconds.');return true;}
+  const yieldBlocks=12+Math.max(0,(Number(farm.level)||1)-1)*3;
+  save.food=(Number(save.food)||0)+yieldBlocks;
+  save.farmReadyAt[key]=Date.now()+180000;
+  persistSave();updateHUD();audio.coin();showToast('You harvested the crops! +'+yieldBlocks+' food blocks. New crops will be ready in 3 minutes.');return true;
+}
+function performTargetAction(target) {
+  if (!target || !target.ref || attackMotion > 0.08) return;
+  const ref = target.ref;
+  if (target.kind === 'bridge') { pState.autoTarget = null; openBridgeModal(); return; }
+  if (target.kind === 'harbor') { pState.autoTarget=null;openHarborShipyard(ref);return; }
+  if (target.kind === 'farm') { pState.autoTarget=null; harvestFarmCrop(ref); return; }
+  const actionCost = target.kind === 'enemy' ? 10 : (target.kind === 'rock' ? 3 : 2);
+  if (stamina < actionCost) { showToast('Rest for a moment to recover stamina.'); pState.autoTarget = null; return; }
+  stamina = Math.max(0, stamina - actionCost);
+  attackMotion = 0.42;
+  if (target.kind === 'tree') {
+    ref.hits++; ref.group.rotation.z = -0.045 * ref.hits;
+    if (ref.hits >= 3) { ref.felled = true; ref.fallProgress = 1; ref.r = 0; ref.group.visible = false; ref.group.traverse(part => { part.visible = false; }); if (ref.stump) ref.stump.visible = false; save.wood = (save.wood || 0) + 5; save.choppedTrees = [...new Set([...(save.choppedTrees || []), `${levelNum}:${Math.round(ref.x)}:${Math.round(ref.z)}`])]; persistSave(); updateHUD(); showToast('Tree cleared! +5 wood — no branches left behind.'); audio.coin(); } else { showToast(`Chopping tree: ${ref.hits}/3`); audio.hit(); }
+  } else if (target.kind === 'rock') {
+    ref.hits++; ref.mesh.scale.multiplyScalar(0.88); ref.mesh.rotation.z += 0.16;
+    if (ref.hits >= 3) { ref.broken = true; ref.group.visible = false; save.stones = (save.stones || 0) + 2; save.brokenRocks = [...new Set([...(save.brokenRocks || []), ref.key])]; persistSave(); updateHUD(); showToast('Stone deposit broken! +2 stones'); audio.coin(); } else { showToast(`Breaking stone: ${ref.hits}/3`); audio.hit(); }
+  } else if (target.kind === 'enemy') {
+    ref.hp -= 2; if (ref.actions && ref.actions.hurt) setEnemyAction(ref, 'hurt');
+    if (ref.hp <= 0) { ref.mesh.visible = false; save.coins += 5; persistSave(); updateHUD(); showToast('Enemy defeated! +5 coins'); } else { showToast('Hit!'); } audio.hit();
+  }
+}
+function tryInteract() {
+  if (!playing || paused) return;
+  if (tryCombatAction()) return;
+  const px = player.position.x, pz = player.position.z;
+  if (bridge && !bridgeBuilt && Math.hypot(px, pz + 29.2) < 4.2) { openBridgeModal(); return; }
+  for (const n of npcs) { if (Math.hypot(px - n.x, pz - n.z) < 3.6) { paused = true; openModal(`<h2>NPC</h2><p class="hint-text">${n.text}</p><div class="modal-footer"><button class="btn" id="m-close">${t('close')}</button></div>`); document.getElementById('m-close').onclick = closeModal; return; } }
+  for (const a of altars) { if (!a.solved && Math.hypot(px - a.x, pz - a.z) < 3.8) { showPuzzle(a); return; } }
+  showToast(t('pressAction'));
+}
+function tryCombatAction() {
+  if (!playing || paused || attackMotion > 0) return false;
+  const px = player.position.x, pz = player.position.z;
+  const reach = 4.2;
+  const nearbyFarm = kingdomBuildings.filter(b=>b.type==='farm'&&!b.destroyed&&b.mesh?.visible&&Math.hypot(px-b.x,pz-b.z)<reach).sort((a,b)=>Math.hypot(px-a.x,pz-a.z)-Math.hypot(px-b.x,pz-b.z))[0];
+  if(nearbyFarm){harvestFarmCrop(nearbyFarm);return true;}
+  const nearbyTree = trees.filter(tree => !tree.felled && Math.hypot(px - tree.x, pz - tree.z) < reach).sort((a,b) => Math.hypot(px-a.x,pz-a.z)-Math.hypot(px-b.x,pz-b.z))[0];
+  const nearbyEnemy = enemies.filter(enemy => enemy.hp > 0 && Math.hypot(px-enemy.x,pz-enemy.z) < reach).sort((a,b) => Math.hypot(px-a.x,pz-a.z)-Math.hypot(px-b.x,pz-b.z))[0];
+  const targetTree = nearbyTree && (!nearbyEnemy || Math.hypot(px-nearbyTree.x,pz-nearbyTree.z) <= Math.hypot(px-nearbyEnemy.x,pz-nearbyEnemy.z)) ? nearbyTree : null;
+  const targetEnemy = targetTree ? null : nearbyEnemy;
+  if (!targetTree && !targetEnemy) { showToast('Move closer to a tree or enemy, then press ACTION.'); return false; }
+  const actionCost = targetEnemy ? 10 : (nearbyTree ? 2 : 3);
+  if (stamina < actionCost) { showToast('Rest for a moment to recover stamina.'); return false; }
+  stamina = Math.max(0, stamina - actionCost);
+  attackMotion = 0.42; pState.attackTarget = targetTree || targetEnemy; pState.attackKind = targetTree ? 'tree' : 'enemy';
+  if (targetTree) {
+    targetTree.hits++;
+    targetTree.group.rotation.z = -0.045 * targetTree.hits;
+    showToast(`Chopping tree: ${targetTree.hits}/3`);
+    if (targetTree.hits >= 3) {
+      targetTree.felled = true; targetTree.fallProgress = 1; targetTree.r = 0; targetTree.group.visible = false; targetTree.group.traverse(part => { part.visible = false; }); if (targetTree.stump) targetTree.stump.visible = false;
+      save.wood = (save.wood || 0) + 5; save.choppedTrees = [...new Set([...(save.choppedTrees || []), `${levelNum}:${Math.round(targetTree.x)}:${Math.round(targetTree.z)}`])];
+      persistSave(); updateHUD(); showToast('Tree chopped! +5 wood'); audio.coin();
+    } else audio.hit();
+  } else {
+    targetEnemy.hp -= 2; targetEnemy.mesh.scale.setScalar(0.88);
+    if (targetEnemy.actions && targetEnemy.actions.hurt) setEnemyAction(targetEnemy, 'hurt');
+    setTimeout(() => { if (targetEnemy.mesh) targetEnemy.mesh.scale.setScalar(1); }, 150);
+    if (targetEnemy.hp <= 0) { targetEnemy.mesh.visible = false; save.coins += 5; persistSave(); updateHUD(); showToast('Enemy defeated! +5 coins'); }
+    else showToast('Hit!');
+    audio.hit();
+  }
+  return true;
+}
+function showPuzzle(altar) {
+  paused = true; const p = altar.puzzle;
+  openModal(`<h2>Ancient Altar Puzzle</h2><p>${p.q}</p><div class="puzzle-opts">${p.opts.map((o, i) => `<button class="btn secondary p-opt" data-i="${i}">${o}</button>`).join('')}</div>`);
+  document.querySelectorAll('.p-opt').forEach(btn => { btn.onclick = () => { if (Number(btn.dataset.i) === p.a) { altar.solved = true; altarSolved = true; altar.mesh.material.color.setHex(0x22c55e); save.keys += 1; persistSave(); audio.win(); closeModal(); updateHUD(); showToast('Altar Unlocked! +1 Ancient Key'); } else { audio.hit(); showToast('Wrong symbol! Try again.'); } }; });
+}
+
+const screenMenu = document.getElementById('screen-menu'), screenModal = document.getElementById('screen-modal'), modalContent = document.getElementById('modal-content');
+function openModal(html) { if(kingdomMenuRefreshTimer){clearInterval(kingdomMenuRefreshTimer);kingdomMenuRefreshTimer=null;} modalContent.closest('.modal').classList.remove('world-map-modal'); modalContent.innerHTML = html; screenModal.classList.remove('hidden'); }
+function closeModal() { if(kingdomMenuRefreshTimer){clearInterval(kingdomMenuRefreshTimer);kingdomMenuRefreshTimer=null;} screenModal.classList.add('hidden'); modalContent.closest('.modal').classList.remove('world-map-modal'); if (playing) paused = false; }
+function startGame(lvl, heroType = save.selectedCharacter || 'knight') {
+  audio.init(); save.selectedCharacter = heroType === 'mystic' ? 'mystic' : 'knight'; persistSave(); applyCharacter(save.selectedCharacter);
+  screenMenu.classList.add('hidden'); screenModal.classList.add('hidden'); document.getElementById('hud').style.display = 'block'; document.getElementById('mobile-controls').style.display = 'block';
+  playing = true; paused = false; buildLevel(lvl);
+}
+function showCharacterSelect(lvl = save.currentLevel) {
+  const selected = save.selectedCharacter;
+  openModal(`<h2 style="text-align:center">${t('chooseHero')}</h2><p class="subtitle">Choose your adventurer before entering the Lost Kingdom.</p>
+    <div class="hero-select-grid">
+      <button class="hero-card knight" id="pick-knight" type="button">${selected === 'knight' ? '<span class="hero-selected">SELECTED ✓</span>' : ''}<div class="hero-art">🛡️⚔️</div><h3>${t('heroKnight')}</h3><p>${t('heroKnightDesc')}</p></button>
+      <button class="hero-card mystic" id="pick-mystic" type="button">${selected === 'mystic' ? '<span class="hero-selected">SELECTED ✓</span>' : ''}<div class="hero-art">✨🪄</div><h3>${t('heroMystic')}</h3><p>${t('heroMysticDesc')}</p></button>
+    </div><div class="modal-footer"><button class="btn secondary" id="hero-cancel">${t('back')}</button></div>`);
+  document.getElementById('pick-knight').onclick = () => startGame(lvl, 'knight');
+  document.getElementById('pick-mystic').onclick = () => startGame(lvl, 'mystic');
+  document.getElementById('hero-cancel').onclick = () => { screenModal.classList.add('hidden'); if (!playing) screenMenu.classList.remove('hidden'); };
+}
+function returnToMenu() { playing = false; paused = false; document.getElementById('hud').style.display = 'none'; document.getElementById('mobile-controls').style.display = 'none'; screenModal.classList.add('hidden'); screenMenu.classList.remove('hidden'); }
+function togglePause() {
+  if (!playing) return; paused = !paused;
+  if (paused) {
+    openModal(`<h2>${t('pause')}</h2><div class="btn-grid"><button class="btn" id="p-res">${t('resume')}</button><button class="btn secondary" id="p-ret">${t('retry')}</button><button class="btn secondary" id="p-set">${t('settings')}</button><button class="btn danger" id="p-menu">${t('menu')}</button></div>`);
+    document.getElementById('p-res').onclick = closeModal; document.getElementById('p-ret').onclick = () => startGame(levelNum); document.getElementById('p-set').onclick = openSettings; document.getElementById('p-menu').onclick = returnToMenu;
+  } else closeModal();
+}
+function openWorlds() {
+  openModal(`<h2>${t('worlds')}</h2><div class="world-grid">${WORLDS.map(w => `<div class="world-card" data-w="${w.id}"><strong>${w.name}</strong><div class="hud-sub">Levels ${w.id*10+1}–${w.id*10+10}</div></div>`).join('')}</div><div class="modal-footer"><button class="btn secondary" id="m-back">${t('back')}</button></div>`);
+  document.querySelectorAll('.world-card').forEach(c => c.onclick = () => openLevels(Number(c.dataset.w))); document.getElementById('m-back').onclick = closeModal;
+}
+function openLevels(worldId) {
+  const start = worldId * 10 + 1; let grid = '';
+  for (let i = start; i < start + 10; i++) { const cls = save.completedLevels.includes(i) ? 'done' : (i === save.currentLevel ? 'current' : ''); grid += `<button class="lvl-btn ${cls}" data-l="${i}">${i}</button>`; }
+  openModal(`<h2>${WORLDS[worldId].name}</h2><div class="lvl-grid">${grid}</div><div class="modal-footer"><button class="btn secondary" id="m-back">${t('back')}</button></div>`);
+  document.querySelectorAll('.lvl-btn').forEach(b => b.onclick = () => save.selectedCharacter ? startGame(Number(b.dataset.l)) : showCharacterSelect(Number(b.dataset.l))); document.getElementById('m-back').onclick = openWorlds;
+}
+function openInventory() {
+  paused = true;
+  const shieldLevel = Math.min(3, Math.max(0, Number(save.shieldLevel) || 0));
+  const shieldCost = 50 + shieldLevel * 50;
+  openModal(`<h2>${t('inventory')}</h2><div class="inv-grid"><div class="inv-item">🪙 ${t('coins')}<div class="inv-val">${save.coins}</div></div><div class="inv-item">🪨 Stones<div class="inv-val">${save.stones || 0}</div></div><div class="inv-item">🪵 Wood<div class="inv-val">${save.wood || 0}</div></div><div class="inv-item">🌾 Food Blocks<div class="inv-val">${save.food || 0}</div></div><div class="inv-item">💎 ${t('gems')}<div class="inv-val">${save.gems}</div></div><div class="inv-item">🗝️ ${t('keys')}<div class="inv-val">${save.keys}</div></div><div class="inv-item">🗿 ${t('artifacts')}<div class="inv-val">${save.artifacts}</div></div><div class="inv-item">🛡️ Shield Level<div class="inv-val">${shieldLevel}/3</div><small>+25 maximum stamina per upgrade</small></div></div><div class="modal-footer"><button class="btn secondary" id="upgrade-shield" ${shieldLevel>=3 || save.coins<shieldCost?'disabled':''}>${shieldLevel>=3?'MAX SHIELD':`Upgrade Shield (+25 stamina) • ${shieldCost} coins`}</button><button class="btn" id="m-close">${t('close')}</button></div>`);
+  document.getElementById('upgrade-shield').onclick = () => {
+    if (shieldLevel >= 3 || save.coins < shieldCost) return;
+    save.coins -= shieldCost; save.shieldLevel = shieldLevel + 1; stamina = Math.min(maxStamina(), stamina + 25);
+    persistSave(); updateHUD(); showToast('Shield upgraded! Maximum stamina increased by 25.'); openInventory();
+  };
+  document.getElementById('m-close').onclick = closeModal;
+}
+function openAchievements() {
+  const list = [{ name: 'First Treasure', ok: save.coins >= 1 }, { name: 'Beach Conqueror', ok: save.completedLevels.length >= 1 }, { name: 'Puzzle Master', ok: save.keys >= 1 }, { name: 'Gem Hunter', ok: save.gems >= 10 }, { name: 'Island Legend', ok: save.completedLevels.length >= 10 }];
+  openModal(`<h2>${t('achievements')}</h2>${list.map(a => `<div class="row"><span>${a.name}</span><span>${a.ok ? '✅' : '🔒'}</span></div>`).join('')}<div class="modal-footer"><button class="btn" id="m-close">${t('close')}</button></div>`);
+  document.getElementById('m-close').onclick = closeModal;
+}
+function openSettings() {
+  openModal(`<h2>${t('settings')}</h2>
+    <div class="row"><span>${t('lang')}</span><select id="s-lang"><option value="en" ${save.settings.lang==='en'?'selected':''}>English</option><option value="ar" ${save.settings.lang==='ar'?'selected':''}>العربية (RTL)</option><option value="fr" ${save.settings.lang==='fr'?'selected':''}>Français</option></select></div>
+    <div class="row"><span>${t('graphics')}</span><select id="s-gfx"><option value="low" ${save.settings.graphics==='low'?'selected':''}>Low</option><option value="medium" ${save.settings.graphics==='medium'?'selected':''}>Medium</option><option value="high" ${save.settings.graphics==='high'?'selected':''}>High</option></select></div>
+    <div class="row"><span>${t('music')}</span><input id="s-mus" type="range" min="0" max="1" step="0.05" value="${save.settings.musicVol}"></div>
+    <div class="row"><span>${t('sfx')}</span><input id="s-sfx" type="range" min="0" max="1" step="0.05" value="${save.settings.sfxVol}"></div>
+    <div class="modal-footer"><button class="btn" id="m-close">${t('close')}</button></div>`);
+  document.getElementById('s-lang').onchange = e => { save.settings.lang = e.target.value; applyLang(); persistSave(); };
+  document.getElementById('s-gfx').onchange = e => { save.settings.graphics = e.target.value; applyGraphics(); persistSave(); };
+  document.getElementById('s-mus').oninput = e => { save.settings.musicVol = Number(e.target.value); persistSave(); };
+  document.getElementById('s-sfx').oninput = e => { save.settings.sfxVol = Number(e.target.value); persistSave(); };
+  document.getElementById('m-close').onclick = closeModal;
+}
+function openHowTo() { openModal(`<h2>${t('howto')}</h2><p class="hint-text">${t('controlsText')}</p><div class="modal-footer"><button class="btn" id="m-close">${t('close')}</button></div>`); document.getElementById('m-close').onclick = closeModal; }
+
+document.getElementById('btn-continue').onclick = () => save.selectedCharacter ? startGame(save.currentLevel) : showCharacterSelect(save.currentLevel);
+document.getElementById('btn-new').onclick = () => showCharacterSelect(1);
+document.getElementById('btn-hero').onclick = () => showCharacterSelect(save.currentLevel);
+document.getElementById('btn-worlds').onclick = openWorlds;
+document.getElementById('btn-inventory').onclick = openInventory;
+document.getElementById('btn-achievements').onclick = openAchievements;
+document.getElementById('btn-settings').onclick = openSettings;
+document.getElementById('btn-howto').onclick = openHowTo;
+document.getElementById('btn-hud-inv').onclick = openInventory;
+document.getElementById('btn-hud-map').onclick = openIslandMap;
+document.getElementById('btn-hud-kingdom').onclick = openKingdomMenu;
+document.getElementById('btn-hud-pause').onclick = togglePause;
+function exitTreasureIsland() {
+  // Treasure Island is launched as a top-level page from the Danat Quiz arcade.
+  // Return to the app root, not the local Treasure Island title/menu screen.
+  playing = false; paused = false;
+  window.location.replace(new URL('./', window.location.href).href);
+}
+document.getElementById('btn-hud-exit').onclick = exitTreasureIsland;
+
+let lastTime = performance.now();
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - lastTime) / 1000); lastTime = now;
+  if (waterMesh) waterMesh.position.y = -0.8 + Math.sin(now * 0.0018) * 0.16;
+  updateKingdomConstruction(dt);
+  updateFarmGrowthVisuals();
+  if (playing && !paused) updateKingdomTradeRoutes(dt);
+
+  if (playing && !paused) {
+    if (pState.hitCooldown > 0) pState.hitCooldown -= dt;
+    if (attackMotion > 0) attackMotion = Math.max(0, attackMotion - dt);
+    let wx = 0, wz = 0;
+    if (pState.autoTarget) {
+      const t = pState.autoTarget, ref = t.ref;
+      if (!ref || ref.broken || ref.felled || ref.hp <= 0) { pState.autoTarget = null; }
+      else {
+        const dx = ref.x - player.position.x, dz = ref.z - player.position.z, dist = Math.hypot(dx, dz) || 1;
+        if (dist <= 2.8) { moveTarget = null; pState.autoActionCooldown = Math.max(0, (pState.autoActionCooldown || 0) - dt); if (pState.autoActionCooldown <= 0) { performTargetAction(t); pState.autoActionCooldown = 0.72; } }
+        else { wx = dx / dist; wz = dz / dist; moveTarget = null; }
+      }
+    }
+    if (!pState.autoTarget && moveTarget) {
+      const dx = moveTarget.x - player.position.x, dz = moveTarget.z - player.position.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance < 0.42) moveTarget = null;
+      else { wx += dx / distance; wz += dz / distance; }
+    }
+    let ix = 0, iz = 0;
+    if (keys['KeyA'] || keys['ArrowLeft']) ix -= 1; if (keys['KeyD'] || keys['ArrowRight']) ix += 1;
+    if (keys['KeyW'] || keys['ArrowUp']) iz -= 1; if (keys['KeyS'] || keys['ArrowDown']) iz += 1;
+    const keyMag = Math.hypot(ix, iz);
+    if (keyMag > 0.05) {
+      ix /= keyMag; iz /= keyMag;
+      const sin = Math.sin(pState.camYaw), cos = Math.cos(pState.camYaw);
+      wx += ix * cos + iz * sin;
+      wz += -ix * sin + iz * cos;
+    }
+    if (Math.hypot(touchSteer.x, touchSteer.z) > 0.01) {
+      const sin = Math.sin(pState.camYaw), cos = Math.cos(pState.camYaw);
+      wx += touchSteer.x * cos - touchSteer.z * sin;
+      wz += -touchSteer.x * sin - touchSteer.z * cos;
+    }
+    const mag = Math.hypot(wx, wz), wantsRun = pState.sprint || keys['ShiftLeft'] || keys['ShiftRight'];
+    const isRunning = wantsRun && stamina > 8;
+    const speed = isRunning ? 8.4 : 6.0; // Faster, responsive movement while keeping sprint clearly quicker
+    if (isRunning && mag > 0.05) stamina = Math.max(0, stamina - 18 * dt);
+    else stamina = Math.min(maxStamina(), stamina + 15 * dt);
+    if (performance.now() / 1000 - pState.lastDamageAt > 8) hp = Math.min(maxHp, hp + 3.5 * dt);
+    pState.hudTimer += dt;
+    if (pState.hudTimer >= 0.12) { pState.hudTimer = 0; updateHUD(); }
+    audio.movement(mag > 0.05 && pState.onGround, isRunning);
+    if (mag > 0.05) {
+      wx /= mag; wz /= mag;
+    }
+    const desiredVX = mag > 0.05 ? wx * speed : 0, desiredVZ = mag > 0.05 ? wz * speed : 0;
+    const response = mag > 0.05 ? 7 : 9;
+    pState.moveVX = THREE.MathUtils.damp(pState.moveVX, desiredVX, response, dt);
+    pState.moveVZ = THREE.MathUtils.damp(pState.moveVZ, desiredVZ, response, dt);
+    const actualSpeed = Math.hypot(pState.moveVX, pState.moveVZ);
+    player.position.x += pState.moveVX * dt; player.position.z += pState.moveVZ * dt;
+    if (actualSpeed > 0.18) { const targetYaw = Math.atan2(pState.moveVX, pState.moveVZ); const yawDelta = Math.atan2(Math.sin(targetYaw - player.rotation.y), Math.cos(targetYaw - player.rotation.y)); player.rotation.y += yawDelta * Math.min(1, dt * 8); pState.yaw = player.rotation.y; }
+    pState.walkPhase += dt * (isRunning ? 7.7 : 5.04) * (actualSpeed > 0.18 ? 1 : 0);
+    const swing = Math.sin(pState.walkPhase) * (isRunning ? 0.78 : 0.48);
+    if (!heroModelLoaded) { armL.rotation.x = THREE.MathUtils.damp(armL.rotation.x, swing, 10, dt); armR.rotation.x = THREE.MathUtils.damp(armR.rotation.x, -swing, 10, dt); legL.rotation.x = THREE.MathUtils.damp(legL.rotation.x, -swing, 10, dt); legR.rotation.x = THREE.MathUtils.damp(legR.rotation.x, swing, 10, dt); }
+    else if (heroMixer) { setHeroMotion(attackMotion > 0 ? 'attack' : (actualSpeed > 0.25 ? (isRunning ? 'run' : 'walk') : 'idle')); heroMixer.update(dt); }
+    if (attackMotion > 0) {
+      const progress = 1 - attackMotion / 0.42;
+      const swingAngle = Math.sin(progress * Math.PI) * 1.95;
+      if (!heroModelLoaded) { armR.rotation.x -= swingAngle * 0.55; if (activeWeapon) activeWeapon.rotation.x = swingAngle; }
+    } else if (!heroModelLoaded && activeWeapon) { activeWeapon.rotation.x *= 0.72; if (Math.abs(activeWeapon.rotation.x) < 0.015) activeWeapon.rotation.x = 0; }
+
+    const rDist = Math.hypot(player.position.x, player.position.z);
+    if (!bridgeBuilt) { if(rDist>46){player.position.x=(player.position.x/rDist)*46;player.position.z=(player.position.z/rDist)*46;} }
+    else {
+      const onLane=player.position.z<=-30&&player.position.z>=-77&&Math.abs(player.position.x)<=3.15;
+      const onFar=Math.hypot(player.position.x,player.position.z+85)<=30;
+      if(rDist>34&&!onLane&&!onFar){const scale=46/rDist;player.position.x*=scale;player.position.z*=scale;}
+      if(player.position.z<-30&&player.position.z>-77&&Math.abs(player.position.x)>3.15)player.position.x=Math.sign(player.position.x)*3.15;
+      if(player.position.z<-77&&!onFar)player.position.z=-77;
+    }
+    updateBridgeConstruction(dt);
+
+    pState.velY -= 25 * dt; player.position.y += pState.velY * dt;
+    if (player.position.y <= 0) { player.position.y = 0; pState.velY = 0; pState.onGround = true; }
+
+    for (const tree of trees) {
+      if (tree.felled) { tree.group.visible = false; tree.group.traverse(part => { part.visible = false; }); if (tree.stump) tree.stump.visible = false; }
+    }
+    for (const o of [...trees.filter(tree => !tree.felled), ...rocks.filter(rock => !rock.broken), ...obstacles]) {
+      const dx = player.position.x - o.x, dz = player.position.z - o.z, d = Math.hypot(dx, dz), minD = o.r + 0.55;
+      if (d < minD && d > 0.001) { player.position.x = o.x + (dx / d) * minD; player.position.z = o.z + (dz / d) * minD; }
+    }
+
+    for (const c of collectibles) {
+      if (c.got) continue;
+      c.mesh.rotation.y += dt * 2.4; c.mesh.position.y = 1.1 + Math.sin(now * 0.004 + c.x) * 0.2;
+      if (Math.hypot(player.position.x - c.x, player.position.z - c.z) < 1.65) {
+        c.got = true; c.mesh.visible = false; audio.coin();
+        if (c.type === 'coin') save.coins += 10; else if (c.type === 'gem') save.gems += 1; else { levelArtifacts++; save.artifacts += 1; showToast(`Artifact ${levelArtifacts}/${levelArtifactsTotal}!`); }
+        persistSave(); updateHUD();
+      }
+    }
+
+    for (const e of enemies) {
+      if (e.raid || e.hp <= 0) continue;
+      const dx = player.position.x - e.x, dz = player.position.z - e.z;
+      const distP = Math.hypot(dx, dz);
+      if (distP < 11) {
+        const chargeBoost = e.type === 'boar' && distP > 2.2 ? 1.85 : 1;
+        e.x += (dx / (distP || 1)) * e.speed * chargeBoost * dt; e.z += (dz / (distP || 1)) * e.speed * chargeBoost * dt;
+        setEnemyAction(e, e.type === 'boar' ? 'walk' : (distP < 2.4 ? 'attack' : (distP > 6 ? 'run' : 'walk')));
+      } else { e.phase += dt; e.x = e.ox + Math.cos(e.phase) * 4; e.z = e.oz + Math.sin(e.phase) * 4; setEnemyAction(e, e.type === 'boar' ? 'walk' : 'idle'); }
+      e.mesh.position.set(e.x, 0, e.z); e.mesh.rotation.y = Math.atan2(dx, dz);
+      if (e.mixer) e.mixer.update(dt);
+      if (distP < 1.65 && pState.hitCooldown <= 0) {
+        hp -= e.type === 'boar' ? 12 : 8; pState.lastDamageAt = performance.now() / 1000; pState.hitCooldown = 1.35; audio.hit(); updateHUD();
+        if (hp <= 0) { paused = true; openModal(`<h2>${t('defeat')}</h2><div class="modal-footer"><button class="btn" id="d-ret">${t('retry')}</button><button class="btn secondary" id="d-menu">${t('menu')}</button></div>`); document.getElementById('d-ret').onclick = () => startGame(levelNum); document.getElementById('d-menu').onclick = returnToMenu; }
+      }
+    }
+
+    updateMonsterRaids(dt);
+    updateKingdomFighters(dt);
+    updateKingdomDefenses(dt);
+
+    if (portal) {
+      const islandEnemiesCleared=enemies.filter(e=>!e.raid).every(e=>e.hp<=0);
+      const unlocked = (levelArtifacts >= levelArtifactsTotal) && altarSolved && bridgeBuilt && islandEnemiesCleared;
+      portal.inner.material.color.setHex(unlocked ? 0x22c55e : 0x38bdf8);
+      portal.inner.material.opacity = unlocked ? 0.65 : 0.25;
+      if (Math.hypot(player.position.x - portal.x, player.position.z - portal.z) < 2.6) {
+        if (unlocked) {
+          audio.win();
+          if (!save.completedLevels.includes(levelNum)) save.completedLevels.push(levelNum);
+          if(!Array.isArray(save.islandConquests))save.islandConquests=[];if(!save.islandConquests.includes(levelNum))save.islandConquests.push(levelNum);
+          save.currentLevel = Math.min(50, levelNum + 1); save.coins += 50; persistSave(); paused = true;
+          openModal(`<h2>${t('victory')}</h2><p class="hint-text">Reward: +50 Gold Coins</p><div class="modal-footer">${levelNum < 50 ? `<button class="btn" id="v-next">${t('next')}</button>` : ''}<button class="btn secondary" id="v-menu">${t('menu')}</button></div>`);
+          const vn = document.getElementById('v-next'); if (vn) vn.onclick = () => startGame(levelNum + 1);
+          document.getElementById('v-menu').onclick = returnToMenu;
+        } else showToast(!bridgeBuilt ? 'Build the bridge on the starting island first!' : !islandEnemiesCleared ? 'Defeat every island monster before claiming this land!' : t('portalLocked'));
+      }
+    }
+  } else {
+    audio.stopMovement();
+  }
+
+  // Near-vertical top-down strategy view: keep the hero centered while
+  // revealing the island layout, buildings, fighters, and approaching enemies.
+  // A small horizontal offset preserves depth without returning to an angled chase camera.
+  const zoomScale = cameraZoom / 24;
+  const camOffset = 4.2 * zoomScale;
+  const camHeight = cameraZoom;
+  camera.position.lerp(new THREE.Vector3(
+    player.position.x + Math.sin(pState.camYaw) * camOffset,
+    player.position.y + camHeight,
+    player.position.z + Math.cos(pState.camYaw) * camOffset
+  ), 0.12);
+  camera.lookAt(player.position.x, player.position.y + 0.8, player.position.z);
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+renderer.setSize(window.innerWidth, window.innerHeight);
+applyLang(); buildLevel(save.currentLevel); requestAnimationFrame(animate);
+</script>
+</body>
+</html>
+<!-- Android APK rebuild trigger: 2026-12-24 -->

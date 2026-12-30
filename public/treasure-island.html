@@ -675,12 +675,17 @@ let armL, armR, legL, legR, activeWeapon = null, attackMotion = 0;
 const heroLoader = new GLTFLoader();
 let heroMixer = null, heroActions = {}, heroActiveAction = null, heroRightArm = null, heroModelLoaded = false, heroLoadToken = 0;
 function setHeroMotion(name) {
-  const next = heroActions[name] || heroActions.idle;
+  // Prefer the requested gait, but fall back to the closest moving clip instead
+  // of playing idle while the character controller is moving the hero.
+  const next = name === 'run'
+    ? (heroActions.run || heroActions.walk || heroActions.idle)
+    : name === 'walk'
+      ? (heroActions.walk || heroActions.run || heroActions.idle)
+      : (heroActions[name] || heroActions.idle);
   if (!next || heroActiveAction === next) return;
-  next.reset().fadeIn(0.18).play();
-  // Keep animation cadence in sync with world movement; never use root-motion clips.
+  next.reset().fadeIn(0.28).play();
   next.timeScale = 1;
-  if (heroActiveAction) heroActiveAction.fadeOut(0.18);
+  if (heroActiveAction) heroActiveAction.fadeOut(0.28);
   heroActiveAction = next;
 }
 function addKnightEquipment(model) {
@@ -1863,18 +1868,17 @@ function animate(now) {
     audio.stopMovement();
   }
 
-  // Near-vertical top-down strategy view: keep the hero centered while
-  // revealing the island layout, buildings, fighters, and approaching enemies.
-  // A small horizontal offset preserves depth without returning to an angled chase camera.
+  // Keep the strategy view, but use a clear third-person elevation so the
+  // playable knight's torso, legs, and face remain visible on a phone screen.
   const zoomScale = cameraZoom / 24;
-  const camOffset = 4.2 * zoomScale;
-  const camHeight = cameraZoom;
+  const camOffset = 18.5 * zoomScale;
+  const camHeight = 20.5 * zoomScale;
   camera.position.lerp(new THREE.Vector3(
     player.position.x + Math.sin(pState.camYaw) * camOffset,
     player.position.y + camHeight,
     player.position.z + Math.cos(pState.camYaw) * camOffset
   ), 0.12);
-  camera.lookAt(player.position.x, player.position.y + 0.8, player.position.z);
+  camera.lookAt(player.position.x, player.position.y + 1.65, player.position.z);
   renderer.render(scene, camera);
 }
 

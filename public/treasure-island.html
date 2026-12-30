@@ -564,7 +564,7 @@ const treeLoader = new GLTFLoader();
 const treeAssetCache = new Map();
 function getTreeAsset(type) {
   if (!treeAssetCache.has(type)) {
-    const path = type === 'pine' ? './images/treasure-island/pine-tree.glb' : './images/treasure-island/oak-tree.glb';
+    const path = type === 'pine' ? './images/treasure-island/trees/pine-tree.glb' : './images/treasure-island/trees/oak-tree.glb';
     treeAssetCache.set(type, treeLoader.loadAsync(path));
   }
   return treeAssetCache.get(type);
@@ -683,7 +683,7 @@ function addKnightEquipment(model) {
 }
 async function loadKnightHero(token) {
   try {
-    const gltf = await heroLoader.loadAsync('./images/treasure-island/danat-hero.glb');
+    const gltf = await heroLoader.loadAsync('./images/treasure-island/hero/danat-hero.glb');
     if (token !== heroLoadToken) return;
     const model = gltf.scene;
     // Preserve the source knight's original materials and texture maps.

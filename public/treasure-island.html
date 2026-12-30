@@ -1368,7 +1368,8 @@ function spawnCollectible(type, x, z) {
   if (type === 'coin') {
     const coin = new THREE.Group();
     const edge = new THREE.Mesh(new THREE.CylinderGeometry(0.47, 0.47, 0.13, 32), new THREE.MeshStandardMaterial({ color: 0xd69b16, metalness: 0.82, roughness: 0.28 }));
-    // Stand the Danat coin upright so its face is visible in the game view.
+    // Align the cylinder's axis with the two circular logo faces.
+    edge.rotation.x = Math.PI / 2;
     edge.castShadow = true; coin.add(edge);
     const texture = new THREE.TextureLoader().load('./images/treasure-island/danat-coin.png');
     texture.colorSpace = THREE.SRGBColorSpace;
@@ -1378,7 +1379,6 @@ function spawnCollectible(type, x, z) {
     frontFace.position.z = 0.071; coin.add(frontFace);
     const backFace = new THREE.Mesh(new THREE.CircleGeometry(0.44, 32), fallbackFace);
     backFace.position.z = -0.071; backFace.rotation.y = Math.PI; coin.add(backFace);
-    coin.rotation.z = Math.PI / 2;
     coin.scale.setScalar(1.2);
     coin.traverse(part => { if (part.isMesh) part.castShadow = true; });
     m = coin;

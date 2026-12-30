@@ -754,19 +754,26 @@ async function loadKnightHero(token) {
       else if(n === 'attack') { const action=heroMixer.clipAction(clip); action.setLoop(THREE.LoopOnce,1); action.clampWhenFinished=true; heroActions.attack=action; }
     }
     heroRightArm=model.getObjectByName('upperarm_R') || model.getObjectByName('UpperArm_R') || null;
-    // Store the skeleton's neutral limb poses for a smooth, consistent gait.
-    model.userData.gaitBones = [];
-    model.traverse(o => {
-      if (!o.isBone) return;
-      const n=o.name.toLowerCase();
-      const side = /left|_l\b|\.l\b/.test(n) ? -1 : /right|_r\b|\.r\b/.test(n) ? 1 : 0;
-      if (!side) return;
-      const kind = /thigh|upleg|upperleg|hip/.test(n) ? 'thigh'
-        : /calf|shin|lowerleg|leg/.test(n) ? 'shin'
-        : /upperarm|arm/.test(n) ? 'arm'
-        : /forearm/.test(n) ? 'forearm' : '';
-      if (kind) model.userData.gaitBones.push({bone:o,side,kind,base:o.rotation.x});
-    });
+    // This uploaded GLB is a Mixamo rig with 22 bones but NO animation clips.
+    // Bind the exact Mixamo limb names and preserve each bone's full rest quaternion.
+    const mixamoLimbs = [
+      ['mixamorig:LeftUpLeg', -1, 'thigh'],
+      ['mixamorig:RightUpLeg', 1, 'thigh'],
+      ['mixamorig:LeftLeg', -1, 'shin'],
+      ['mixamorig:RightLeg', 1, 'shin'],
+      ['mixamorig:LeftArm', -1, 'arm'],
+      ['mixamorig:RightArm', 1, 'arm'],
+      ['mixamorig:LeftForeArm', -1, 'forearm'],
+      ['mixamorig:RightForeArm', 1, 'forearm']
+    ];
+    model.userData.gaitBones = mixamoLimbs.map(([name, side, kind]) => {
+      const bone = model.getObjectByName(name);
+      return bone ? { bone, side, kind, base: bone.quaternion.clone() } : null;
+    }).filter(Boolean);
+    if (model.userData.gaitBones.length !== mixamoLimbs.length) {
+      console.warn('Danat hero rig: one or more expected Mixamo limb bones were not found.',
+        model.userData.gaitBones.length, '/', mixamoLimbs.length);
+    }
     heroModelLoaded=true; setHeroMotion('idle');
   } catch(error) { console.error('Knight model failed to load; keeping fallback hero.',error); }
 }
@@ -1813,12 +1820,24 @@ function animate(now) {
       heroMixer.update(dt);
       if (!hasLocomotionClip) {
         const phase = pState.walkPhase;
-        const amount = isRunning ? 0.72 : 0.48;
+        const amount = isRunning ? 0.82 : 0.62;
+        const playerWorldQ = player.getWorldQuaternion(new THREE.Quaternion());
+        const swingAxisWorld = new THREE.Vector3(1, 0, 0).applyQuaternion(playerWorldQ).normalize();
         for (const item of gaitBones) {
-          const wave = moving ? Math.sin(phase) * amount * item.side : 0;
-          const factor = item.kind === 'thigh' ? 1 : item.kind === 'shin' ? -0.62 : item.kind === 'arm' ? -0.82 : 0.32;
-          const target = item.base + wave * factor;
-          item.bone.rotation.x = THREE.MathUtils.damp(item.bone.rotation.x,target,moving?16:9,dt);
+          // Rotate around the character's left-right axis in world space, converted
+          // into each joint's parent space. This works with Mixamo's rotated bind pose.
+          const parentWorldQ = item.bone.parent.getWorldQuaternion(new THREE.Quaternion());
+          const localAxis = swingAxisWorld.clone().applyQuaternion(parentWorldQ.invert()).normalize();
+          const stride = Math.sin(phase) * amount * item.side;
+          let angle = 0;
+          if (item.kind === 'thigh') angle = stride;
+          else if (item.kind === 'shin') angle = Math.max(0, -Math.sin(phase) * item.side) * (isRunning ? 0.72 : 0.42);
+          else if (item.kind === 'arm') angle = -stride * 0.9;
+          else if (item.kind === 'forearm') angle = 0.12 + Math.max(0, Math.sin(phase) * item.side) * 0.28;
+          if (!moving) angle = 0;
+          const delta = new THREE.Quaternion().setFromAxisAngle(localAxis, angle);
+          const target = item.base.clone().premultiply(delta);
+          item.bone.quaternion.slerp(target, 1 - Math.exp(-(moving ? 14 : 10) * dt));
         }
       }
     }

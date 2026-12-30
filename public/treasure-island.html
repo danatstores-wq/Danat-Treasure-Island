@@ -1806,17 +1806,20 @@ function animate(now) {
       const moving = actualSpeed > 0.25;
       const model = player.children[0];
       const gaitBones = model?.userData?.gaitBones || [];
-      // Use the authored idle/attack clips, but replace the stiff locomotion
-      // cycle with a continuous alternating human stride on the actual skeleton.
-      setHeroMotion(attackMotion > 0 ? 'attack' : 'idle');
+      // Play the uploaded GLB's own walk/run clips whenever it contains them.
+      // Use procedural skeleton motion only when the rig has no locomotion clips.
+      const hasLocomotionClip = !!(heroActions.walk || heroActions.run);
+      setHeroMotion(attackMotion > 0 ? 'attack' : moving ? (isRunning ? 'run' : 'walk') : 'idle');
       heroMixer.update(dt);
-      const phase = pState.walkPhase;
-      const amount = isRunning ? 0.72 : 0.48;
-      for (const item of gaitBones) {
-        const wave = moving ? Math.sin(phase) * amount * item.side : 0;
-        const factor = item.kind === 'thigh' ? 1 : item.kind === 'shin' ? -0.62 : item.kind === 'arm' ? -0.82 : 0.32;
-        const target = item.base + wave * factor;
-        item.bone.rotation.x = THREE.MathUtils.damp(item.bone.rotation.x,target,moving?16:9,dt);
+      if (!hasLocomotionClip) {
+        const phase = pState.walkPhase;
+        const amount = isRunning ? 0.72 : 0.48;
+        for (const item of gaitBones) {
+          const wave = moving ? Math.sin(phase) * amount * item.side : 0;
+          const factor = item.kind === 'thigh' ? 1 : item.kind === 'shin' ? -0.62 : item.kind === 'arm' ? -0.82 : 0.32;
+          const target = item.base + wave * factor;
+          item.bone.rotation.x = THREE.MathUtils.damp(item.bone.rotation.x,target,moving?16:9,dt);
+        }
       }
     }
     if (attackMotion > 0) {

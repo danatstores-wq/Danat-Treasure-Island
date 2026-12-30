@@ -732,7 +732,7 @@ async function loadKnightHero(token) {
     });
     const bounds = new THREE.Box3().setFromObject(model);
     const height = Math.max(0.01,bounds.max.y-bounds.min.y);
-    model.scale.setScalar(1.5/height);
+    model.scale.setScalar(3.0/height);
     const scaled = new THREE.Box3().setFromObject(model);
     model.position.y -= scaled.min.y;
     addKnightEquipment(model);
@@ -829,7 +829,7 @@ function applyCharacter(type) {
   } else {
     for (let i = 0; i < 3; i++) addHeroMesh(weapon, new THREE.TorusGeometry(0.13 + i * 0.055, 0.018, 6, 14), gold, [0, 1.78, 0]).rotation.x = Math.PI / 2;
   }
-  player.scale.setScalar(0.64);
+  player.scale.setScalar(1);
   attackMotion = 0;
   loadKnightHero(token);
 }

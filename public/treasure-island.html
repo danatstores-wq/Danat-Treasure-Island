@@ -329,7 +329,8 @@
   <div class="splash-card">
     <img class="splash-logo" src="./images/treasure-island/treasure-island.jpeg" alt="Danat Treasure Island game icon" />
     <h1 class="splash-title">DANAT TREASURE ISLAND</h1>
-    <button class="btn splash-start" id="btn-start-game" type="button">START TO PLAY</button>
+    <button class="btn splash-start" id="btn-start-game" type="button" onclick="this.textContent='LOADING…';window.dispatchEvent(new Event('danat-start-game'));">START TO PLAY</button>
+    <p id="start-status" role="status" style="min-height:20px;margin:0;color:#fecaca;font-size:13px"></p>
   </div>
 </div>
 
@@ -1610,9 +1611,22 @@ const screenMenu = document.getElementById('screen-menu'), screenSplash = docume
 function openModal(html) { if(kingdomMenuRefreshTimer){clearInterval(kingdomMenuRefreshTimer);kingdomMenuRefreshTimer=null;} modalContent.closest('.modal').classList.remove('world-map-modal'); modalContent.innerHTML = html; screenModal.classList.remove('hidden'); }
 function closeModal() { if(kingdomMenuRefreshTimer){clearInterval(kingdomMenuRefreshTimer);kingdomMenuRefreshTimer=null;} screenModal.classList.add('hidden'); modalContent.closest('.modal').classList.remove('world-map-modal'); if (playing) paused = false; }
 function startGame(lvl, heroType = save.selectedCharacter || 'knight') {
-  audio.init(); save.selectedCharacter = heroType === 'mystic' ? 'mystic' : 'knight'; persistSave(); applyCharacter(save.selectedCharacter);
-  screenSplash.classList.add('hidden'); screenMenu.classList.add('hidden'); screenModal.classList.add('hidden'); document.getElementById('hud').style.display = 'block'; document.getElementById('mobile-controls').style.display = 'block';
-  playing = true; paused = false; buildLevel(lvl);
+  // Hide the splash immediately on tap so a later game-loading error is never mistaken for a dead button.
+  screenSplash.classList.add('hidden'); screenMenu.classList.add('hidden'); screenModal.classList.add('hidden');
+  document.getElementById('hud').style.display = 'block'; document.getElementById('mobile-controls').style.display = 'block';
+  try {
+    audio.init(); save.selectedCharacter = heroType === 'mystic' ? 'mystic' : 'knight'; persistSave(); applyCharacter(save.selectedCharacter);
+    playing = true; paused = false; buildLevel(lvl);
+  } catch (error) {
+    console.error('Unable to start Danat Treasure Island:', error);
+    playing = false; paused = false;
+    document.getElementById('hud').style.display = 'none'; document.getElementById('mobile-controls').style.display = 'none';
+    screenSplash.classList.remove('hidden');
+    const status = document.getElementById('start-status');
+    if (status) status.textContent = 'Game could not start. Please reload the page and try again.';
+    const button = document.getElementById('btn-start-game');
+    if (button) button.textContent = 'TRY AGAIN';
+  }
 }
 function showCharacterSelect(lvl = save.currentLevel) {
   const selected = save.selectedCharacter;
@@ -1675,7 +1689,11 @@ function openSettings() {
 }
 function openHowTo() { openModal(`<h2>${t('howto')}</h2><p class="hint-text">${t('controlsText')}</p><div class="modal-footer"><button class="btn" id="m-close">${t('close')}</button></div>`); document.getElementById('m-close').onclick = closeModal; }
 
-document.getElementById('btn-start-game').onclick = () => startGame(save.currentLevel || 1);
+window.addEventListener('danat-start-game', () => {
+  const button = document.getElementById('btn-start-game');
+  if (button) button.textContent = 'STARTING…';
+  startGame(save.currentLevel || 1);
+});
 document.getElementById('btn-continue').onclick = () => save.selectedCharacter ? startGame(save.currentLevel) : showCharacterSelect(save.currentLevel);
 document.getElementById('btn-new').onclick = () => showCharacterSelect(1);
 document.getElementById('btn-hero').onclick = () => showCharacterSelect(save.currentLevel);

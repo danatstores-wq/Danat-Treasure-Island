@@ -25,5 +25,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add public/images/treasure-island
+          if git diff --cached --quiet; then
+            echo "All requested assets are already present."
+            exit 0
+          fi
           git commit -m "Transfer remaining Treasure Island game assets"
+          git pull --rebase origin main
           git push

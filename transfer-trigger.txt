@@ -1,0 +1,1 @@
+Trigger the one-time transfer of remaining Treasure Island assets from the public Danat Quiz repository.

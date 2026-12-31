@@ -586,6 +586,7 @@ function applyGraphics() {
 applyGraphics();
 
 let worldGroup = new THREE.Group();
+let placementGroundMesh = null;
 scene.add(worldGroup);
 
 let playing = false, paused = false, levelNum = 1, hp = 150, maxHp = 150, stamina = 100, levelArtifacts = 0, levelArtifactsTotal = 3, altarSolved = false;
@@ -890,39 +891,58 @@ function kingdomSaveList() {
 }
 const castleLevelTextureLoader = new THREE.TextureLoader();
 const castleLevelTextureCache = new Map();
+const castleLevelTexturePending = new Map();
 function applyCastleLevelVisual(root, level) {
   if (!root) return;
   const safeLevel = Math.max(1, Math.min(7, Number(level) || 1));
-  const oldVisual = root.getObjectByName('castle-level-photo');
-  if (oldVisual) {
-    root.remove(oldVisual);
-    oldVisual.material?.dispose?.();
+  root.userData.castleRequestedLevel = safeLevel;
+  const installLoadedCastle = texture => {
+    if (!root || root.userData.castleRequestedLevel !== safeLevel) return;
+    const material = new THREE.SpriteMaterial({
+      map: texture,
+      transparent: true,
+      depthWrite: false,
+      depthTest: false
+    });
+    const photo = new THREE.Sprite(material);
+    photo.name = 'castle-level-photo';
+    photo.center.set(0.5, 0);
+    photo.position.set(0, 0.2, 0);
+    photo.scale.set(15.5, 15.5, 1);
+    photo.renderOrder = 20;
+    // Add the new level first. Only remove the old castle after the replacement is ready.
+    root.add(photo);
+    const oldVisual = root.children.find(child => child !== photo && child.name === 'castle-level-photo');
+    if (oldVisual) {
+      root.remove(oldVisual);
+      oldVisual.material?.dispose?.();
+    }
+  };
+  const cached = castleLevelTextureCache.get(safeLevel);
+  if (cached) {
+    installLoadedCastle(cached);
+    return;
   }
-  let texture = castleLevelTextureCache.get(safeLevel);
-  if (!texture) {
-    texture = castleLevelTextureLoader.load(
-      './images/treasure-island/castle/' + safeLevel + '.png',
-      undefined,
-      undefined,
-      error => console.error('Unable to load 2D castle level image ' + safeLevel + '.png', error)
-    );
-    texture.colorSpace = THREE.SRGBColorSpace;
-    castleLevelTextureCache.set(safeLevel, texture);
+  let pending = castleLevelTexturePending.get(safeLevel);
+  if (!pending) {
+    pending = new Promise((resolve, reject) => {
+      castleLevelTextureLoader.load(
+        './images/treasure-island/castle/' + safeLevel + '.png',
+        texture => {
+          texture.colorSpace = THREE.SRGBColorSpace;
+          castleLevelTextureCache.set(safeLevel, texture);
+          resolve(texture);
+        },
+        undefined,
+        reject
+      );
+    });
+    castleLevelTexturePending.set(safeLevel, pending);
+    pending.finally(() => castleLevelTexturePending.delete(safeLevel)).catch(() => {});
   }
-  const material = new THREE.SpriteMaterial({
-    map: texture,
-    transparent: true,
-    depthWrite: false,
-    depthTest: false
+  pending.then(installLoadedCastle).catch(error => {
+    console.error('Unable to load 2D castle level image ' + safeLevel + '.png; keeping the current castle visible.', error);
   });
-  const photo = new THREE.Sprite(material);
-  photo.name = 'castle-level-photo';
-  // Anchor the supplied 2D image at the ground so the full castle remains above the island.
-  photo.center.set(0.5, 0);
-  photo.position.set(0, 0.2, 0);
-  photo.scale.set(15.5, 15.5, 1);
-  photo.renderOrder = 20;
-  root.add(photo);
 }
 function createKingdomBuilding(type,x,z,constructing=false,buildingLevel=1) {
   const root=new THREE.Group();root.userData.farmCropParts=[];const stone=new THREE.MeshStandardMaterial({color:type==='house'?0xc9a77b:0x858b94,roughness:.9}), dark=new THREE.MeshStandardMaterial({color:0x4b5563}), wood=new THREE.MeshStandardMaterial({color:0x80512e}), roof=new THREE.MeshStandardMaterial({color:type==='house'?0x9f3d2d:0x374151});const gold=new THREE.MeshStandardMaterial({color:0xd6a52b,metalness:.45,roughness:.4});
@@ -1353,6 +1373,7 @@ function buildLevel(num) {
   const beachMat=new THREE.MeshStandardMaterial({color:0xd8c18c,roughness:1});
   const island = new THREE.Mesh(new THREE.CylinderGeometry(48, 56, 6, 40), beachMat);
   island.position.y = -3; island.receiveShadow = true; worldGroup.add(island);
+  placementGroundMesh = island;
   addGrassCover(41.2,520,levelNum*791+11);
 
   waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(240, 240, 24, 24), new THREE.MeshStandardMaterial({ color: wCfg.water, transparent: true, opacity: 0.82, roughness: 0.25 }));
@@ -1561,9 +1582,14 @@ canvas.addEventListener('pointerdown', e => {
     movePointer.y=-((e.clientY-rect.top)/rect.height)*2+1;
     moveRaycaster.setFromCamera(movePointer,camera);
     const groundPoint=new THREE.Vector3();
-    const islandGround=new THREE.Plane(new THREE.Vector3(0,1,0),0);
-    if(!moveRaycaster.ray.intersectPlane(islandGround,groundPoint)||!Number.isFinite(groundPoint.x)||!Number.isFinite(groundPoint.z)){
-      showToast('Tap a visible spot on the island to place the building.');return;
+    // Raycast the real island top first so touch placement follows the visible ground,
+    // then use the ground plane as a fallback for edge-of-screen taps.
+    const islandHits=placementGroundMesh?moveRaycaster.intersectObject(placementGroundMesh,false):[];
+    let hasGroundPoint=false;
+    if(islandHits.length){groundPoint.copy(islandHits[0].point);hasGroundPoint=true;}
+    else hasGroundPoint=!!moveRaycaster.ray.intersectPlane(groundPlane,groundPoint);
+    if(!hasGroundPoint||!Number.isFinite(groundPoint.x)||!Number.isFinite(groundPoint.z)){
+      showToast('Tap on the visible island ground to choose the building location.');return;
     }
     const pending=pendingKingdomBuild;
     const x=THREE.MathUtils.clamp(groundPoint.x,-46,46);

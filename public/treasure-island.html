@@ -818,6 +818,9 @@ function makeHeroArm(x, skin, armor, glove) {
 function applyCharacter(type) {
   const token = ++heroLoadToken; heroMixer = null; heroActions = {}; heroActiveAction = null; heroRightArm = null; heroModelLoaded = false; activeWeapon = null;
   player.clear();
+  // Always use the user's exact Danat hero GLB. Do not construct or display the old procedural fallback.
+  loadKnightHero(token);
+  return;
   const knight = type !== 'mystic';
   const skin = makeMat(knight ? 0xd9a477 : 0xf0c6a5, 0, 0.78);
   const cloth = makeMat(knight ? 0x173d70 : 0x075b48, 0.12, 0.55);

@@ -910,24 +910,26 @@ function applyCastleLevelVisual(root, level) {
   root.userData.castleRequestedLevel = safeLevel;
   const installLoadedCastle = texture => {
     if (!root || root.userData.castleRequestedLevel !== safeLevel) return;
-    const material = new THREE.SpriteMaterial({
-      map: texture,
-      transparent: true,
-      depthWrite: false,
-      depthTest: false
-    });
-    const photo = new THREE.Sprite(material);
-    photo.name = 'castle-level-photo';
-    photo.center.set(0.5, 0);
-    photo.position.set(0, 0.2, 0);
-    photo.scale.set(15.5, 15.5, 1);
-    photo.renderOrder = 20;
-    // Add the new level first. Only remove the old castle after the replacement is ready.
-    root.add(photo);
-    const oldVisual = root.children.find(child => child !== photo && child.name === 'castle-level-photo');
-    if (oldVisual) {
-      root.remove(oldVisual);
-      oldVisual.material?.dispose?.();
+    // Keep one persistent 2D castle sprite. Updating its texture in place avoids
+    // removing the current castle during construction or an upgrade.
+    let photo = root.children.find(child => child.name === 'castle-level-photo');
+    if (!photo) {
+      photo = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: texture,
+        transparent: true,
+        depthWrite: false,
+        depthTest: false
+      }));
+      photo.name = 'castle-level-photo';
+      photo.center.set(0.5, 0);
+      photo.position.set(0, 0.2, 0);
+      photo.scale.set(15.5, 15.5, 1);
+      photo.renderOrder = 20;
+      root.add(photo);
+    } else {
+      photo.material.map = texture;
+      photo.material.needsUpdate = true;
+      photo.visible = true;
     }
   };
   const cached = castleLevelTextureCache.get(safeLevel);

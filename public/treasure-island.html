@@ -751,7 +751,7 @@ function addKnightEquipment(model) {
 }
 async function loadKnightHero(token) {
   try {
-    const gltf = await heroLoader.loadAsync('./images/treasure-island/hero/animatedKnightInPlateArmour.glb');
+    const gltf = await heroLoader.loadAsync('./images/treasure-island/hero/danat-hero.glb');
     if (token !== heroLoadToken) return;
     const model = gltf.scene;
     // Preserve the source knight's original materials and texture maps.
@@ -1677,18 +1677,28 @@ canvas.addEventListener('pointerdown', e => {
     if(pending.mode==='move'){if(placeMovedKingdomBuilding(pending,x,z))cancelKingdomPlacement();}else if(buildKingdomStructure(pending.type,pending.cost,x,z)){cancelKingdomPlacement();}return;
   }
   const selectRect=canvas.getBoundingClientRect();movePointer.x=((e.clientX-selectRect.left)/selectRect.width)*2-1;movePointer.y=-((e.clientY-selectRect.top)/selectRect.height)*2+1;moveRaycaster.setFromCamera(movePointer,camera);
-  // Building menus are selected by a tight ground-space footprint, not by the
-  // large visual/photo sprite or any nearby ray intersection.
+  // First select the actual visible building artwork/meshes under the pointer.
+  // This avoids requiring a near-perfect tap on the building's ground origin,
+  // which is especially difficult for the tall 2D castle image and mobile camera.
+  const buildingRoots=kingdomBuildings.filter(b=>b.mesh?.visible).map(b=>b.mesh);
+  const buildingHits=moveRaycaster.intersectObjects(buildingRoots,true);
+  if(buildingHits.length){
+    let hitObject=buildingHits[0].object;
+    while(hitObject?.parent && !hitObject.userData?.kingdomBuilding)hitObject=hitObject.parent;
+    const hitBuilding=kingdomBuildings.find(b=>b.mesh===hitObject);
+    if(hitBuilding){e.preventDefault();e.stopPropagation();openBuildingActionMenu(hitBuilding);return;}
+  }
+  // Generous ground-space fallback for transparent edges of the castle artwork.
   const buildingGroundPoint=new THREE.Vector3();
   if(moveRaycaster.ray.intersectPlane(groundPlane,buildingGroundPoint)){
     let selectedBuilding=null,nearestBuildingDistance=Infinity;
     for(const candidate of kingdomBuildings){
       if(!candidate.mesh?.visible)continue;
       const distance=Math.hypot(buildingGroundPoint.x-Number(candidate.x),buildingGroundPoint.z-Number(candidate.z));
-      const hitRadius=Math.max(2.0,kingdomBuildingFootprint(candidate.type)*0.58);
+      const hitRadius=candidate.type==='castle'?9:Math.max(3.2,kingdomBuildingFootprint(candidate.type)*0.72);
       if(distance<=hitRadius&&distance<nearestBuildingDistance){selectedBuilding=candidate;nearestBuildingDistance=distance;}
     }
-    if(selectedBuilding){e.preventDefault();openBuildingActionMenu(selectedBuilding);return;}
+    if(selectedBuilding){e.preventDefault();e.stopPropagation();openBuildingActionMenu(selectedBuilding);return;}
   }
   if(paused)return;
   if (e.pointerType === 'touch' || e.pointerType === 'pen') {

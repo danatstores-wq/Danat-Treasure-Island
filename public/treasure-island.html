@@ -652,12 +652,20 @@ async function loadEnemyModel(enemy) {
       if (Array.isArray(obj.material)) obj.material = obj.material.map(m => m.clone());
       else if (obj.material) obj.material = obj.material.clone();
     });
+    // Do not remove the visible spawn placeholder until the GLB is confirmed
+    // to contain renderable meshes. This prevents monsters disappearing on a
+    // malformed, empty, or partially loaded model.
+    let renderableMeshes = 0;
+    model.traverse(obj => { if (obj.isMesh && obj.geometry) renderableMeshes++; });
+    if (!renderableMeshes) throw new Error('Monster GLB contains no renderable meshes.');
     const bounds = new THREE.Box3().setFromObject(model);
     const height = Math.max(0.01, bounds.max.y - bounds.min.y);
     model.scale.setScalar((enemy.type === 'boar' ? 1.45 : 1.175) / height);
     const scaledBounds = new THREE.Box3().setFromObject(model);
     model.position.y -= scaledBounds.min.y;
-    enemy.mesh.remove(enemy.placeholder); enemy.mesh.add(model); enemy.model = model;
+    enemy.mesh.add(model);
+    enemy.placeholder.visible = false;
+    enemy.model = model;
     enemy.mixer = new THREE.AnimationMixer(model); enemy.actions = {};
     for (const clip of gltf.animations || []) {
       const key = clip.name.toLowerCase();
@@ -668,7 +676,11 @@ async function loadEnemyModel(enemy) {
       else if (key.includes('hurt')) enemy.actions.hurt = enemy.mixer.clipAction(clip);
     }
     setEnemyAction(enemy, enemy.type === 'boar' ? 'walk' : 'idle');
-  } catch (error) { console.error(`Could not load ${enemy.type} enemy model:`, error); }
+  } catch (error) {
+    // Keep the coloured spawn placeholder visible as a fallback monster.
+    if (enemy.placeholder) enemy.placeholder.visible = true;
+    console.error(`Could not load ${enemy.type} enemy model; keeping visible fallback:`, error);
+  }
 }
 
 const player = new THREE.Group();
@@ -1473,12 +1485,22 @@ function spawnCollectible(type, x, z) {
   if (type === 'coin') {
     const coin = new THREE.Group();
     const edge = new THREE.Mesh(new THREE.CylinderGeometry(0.47, 0.47, 0.13, 32), new THREE.MeshStandardMaterial({ color: 0xd69b16, metalness: 0.82, roughness: 0.28 }));
-    // Align the cylinder's axis with the two circular logo faces.
-    edge.rotation.x = Math.PI / 2;
+    // Keep the cylinder's default Y axis. Rotating the complete coin below
+    // lays the cylinder flat and turns its logo faces upward.
     edge.castShadow = true; coin.add(edge);
-    const texture = new THREE.TextureLoader().load('./images/treasure-island/danat-coin.png');
-    texture.colorSpace = THREE.SRGBColorSpace;
-    const faceMaterial = new THREE.MeshBasicMaterial({ color: 0xf5c542, map: texture, side: THREE.DoubleSide });
+    const faceMaterial = new THREE.MeshBasicMaterial({ color: 0xf5c542, side: THREE.DoubleSide });
+    // The gold face is visible immediately; the Danat logo is applied as soon
+    // as its image finishes loading, so a slow texture cannot hide the coin.
+    new THREE.TextureLoader().load(
+      './images/treasure-island/danat-coin.png',
+      texture => {
+        texture.colorSpace = THREE.SRGBColorSpace;
+        faceMaterial.map = texture;
+        faceMaterial.needsUpdate = true;
+      },
+      undefined,
+      error => console.error('Danat coin logo failed to load; keeping the visible gold coin face.', error)
+    );
     const frontFace = new THREE.Mesh(new THREE.CircleGeometry(0.44, 32), faceMaterial);
     frontFace.position.z = 0.071; coin.add(frontFace);
     const backFace = new THREE.Mesh(new THREE.CircleGeometry(0.44, 32), faceMaterial);
@@ -1502,7 +1524,8 @@ function spawnCollectible(type, x, z) {
     const mat = type === 'gem' ? new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.4 }) : new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.6 });
     m = new THREE.Mesh(geo, mat); m.castShadow = true;
   }
-  m.position.set(x, type === 'coin' ? 0.1 : 1.1, z); worldGroup.add(m);
+  // Lift the flat coin above the island grass so it is not buried by ground cover.
+  m.position.set(x, type === 'coin' ? 0.34 : 1.1, z); worldGroup.add(m);
   collectibles.push({ type, mesh: m, x, z, got: false });
 }
 

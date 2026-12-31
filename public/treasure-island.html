@@ -1005,8 +1005,22 @@ function createKingdomBuilding(type,x,z,constructing=false,buildingLevel=1) {
   if(type==='house'){
     box(5,3.2,4.5,stone,0,1.6,0);const r=new THREE.Mesh(new THREE.ConeGeometry(3.65,2.5,4),roof);r.position.y=4.35;r.rotation.y=Math.PI/4;r.castShadow=true;root.add(r);box(1.05,1.8,.18,wood,0,.9,2.28);
   }else if(type==='castle'){
-    // The user's seven supplied castle photos are the actual level 1–7 appearances.
-    applyCastleLevelVisual(root, buildingLevel);
+    if(constructing){
+      // Show a visible construction site first; the supplied 2D castle photo is installed only when construction finishes.
+      box(12,.55,11,stone,0,.28,0);
+      const scaffold=new THREE.MeshStandardMaterial({color:0x9a6738,roughness:.95});
+      for(const x of [-5,5])for(const z of [-4.5,4.5]){
+        const post=new THREE.Mesh(new THREE.BoxGeometry(.48,7.2,.48),scaffold);post.position.set(x,3.9,z);root.add(post);
+        const crossbar=new THREE.Mesh(new THREE.BoxGeometry(.42,.38,10.2),wood);crossbar.position.set(x,3.2,0);root.add(crossbar);
+      }
+      for(const y of [2.1,4.4,6.5]){
+        const beam=new THREE.Mesh(new THREE.BoxGeometry(10.2,.34,.38),wood);beam.position.set(0,y,-4.5);root.add(beam);
+      }
+      const sign=new THREE.Mesh(new THREE.BoxGeometry(3.4,1.05,.16),gold);sign.position.set(0,1.25,5.65);root.add(sign);
+    }else{
+      // The user's seven supplied castle photos are the actual level 1–7 appearances.
+      applyCastleLevelVisual(root, buildingLevel);
+    }
   }else if(type==='barracks'){
     box(6,2.8,5,stone,0,1.4,0);const r=new THREE.Mesh(new THREE.ConeGeometry(4.5,2.2,4),roof);r.position.y=3.9;r.rotation.y=Math.PI/4;root.add(r);for(let i=-1;i<=1;i++)box(.8,1.8,.12,wood,i*1.65,.9,2.55);
     box(2.8,.18,.18,gold,0,2.3,2.62);
@@ -1343,6 +1357,11 @@ function updateKingdomConstruction(dt){
     if(a.elapsed>=a.duration){
       if(a.mode==='build'){
         a.parts.forEach(part=>{part.visible=true;});
+        if(a.mesh?.userData?.kingdomBuilding && a.mesh.children.some(part=>part.geometry?.type==='BoxGeometry') && a.mesh.userData.timerLabelY===17.2){
+          // Replace the castle scaffolding with the user's final level photo in-place.
+          for(const part of a.parts){if(part.parent===a.mesh){a.mesh.remove(part);part.geometry?.dispose();if(Array.isArray(part.material))part.material.forEach(m=>m.dispose());else part.material?.dispose();}}
+          applyCastleLevelVisual(a.mesh,1);
+        }
         removeBuildingTimerLabel(a.timerLabel);kingdomBuildAnimations.splice(i,1);showToast('Construction completed!');audio.win();
       }else{
         a.record.level=a.nextLevel;a.record.hp=a.nextHp;

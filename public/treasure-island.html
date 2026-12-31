@@ -1043,7 +1043,7 @@ function kingdomLocationIsValid(type,x,z,movingRecord=null){
   return true;
 }
 function openBuildingActionMenu(building){
-  if(!building)return;paused=true;const title=(building.type||'Building').replace(/_/g,' ').replace(/\\b\\w/g,c=>c.toUpperCase()),level=Math.max(1,Number(building.level)||1);
+  if(!building)return;paused=true;const title=(building.type||'Building').replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase()),level=Math.max(1,Number(building.level)||1);
   openModal('<div class="world-map-head"><h2>'+title+'</h2><button class="btn secondary" id="building-menu-back">BACK</button></div><p class="hint-text">Level '+level+' • Choose what you want to do with this building.</p><div class="inv-grid"><div class="inv-item"><strong>Upgrade</strong><p class="hint-text">Improve this building to the next level.</p><button class="btn" id="building-upgrade" '+(level>=7?'disabled':'')+'>UPGRADE • '+(30*level)+' COINS</button></div><div class="inv-item"><strong>Move</strong><p class="hint-text">Choose another valid location on the island.</p><button class="btn secondary" id="building-move">MOVE BUILDING</button></div><div class="inv-item"><strong>Demolish</strong><p class="hint-text">Permanently remove this building.</p><button class="btn secondary" id="building-demolish" style="background:#713b32;color:white">DEMOLISH</button></div></div>');
   document.getElementById('building-menu-back').onclick=()=>closeModal();
   document.getElementById('building-upgrade').onclick=()=>{const list=kingdomSaveList(),i=list.findIndex(b=>b.type===building.type&&Math.abs(Number(b.x)-building.x)<.1&&Math.abs(Number(b.z)-building.z)<.1);if(i>=0)upgradeKingdomBuilding(i);};

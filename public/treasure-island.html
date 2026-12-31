@@ -751,7 +751,7 @@ function addKnightEquipment(model) {
 }
 async function loadKnightHero(token) {
   try {
-    const gltf = await heroLoader.loadAsync('./images/treasure-island/hero/danat-hero.glb');
+    const gltf = await heroLoader.loadAsync('./images/treasure-island/hero/danat-hero-animated.glb');
     if (token !== heroLoadToken) return;
     const model = gltf.scene;
     // Preserve the source knight's original materials and texture maps.

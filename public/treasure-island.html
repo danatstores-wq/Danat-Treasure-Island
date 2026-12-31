@@ -723,7 +723,7 @@ function addKnightEquipment(model) {
 }
 async function loadKnightHero(token) {
   try {
-    const gltf = await heroLoader.loadAsync('./images/treasure-island/hero/animatedKnightInPlateArmour.glb');
+    const gltf = await heroLoader.loadAsync('./images/treasure-island/hero/danat-hero.glb');
     if (token !== heroLoadToken) return;
     const model = gltf.scene;
     // Preserve the source knight's original materials and texture maps.
@@ -888,15 +888,44 @@ function kingdomSaveList() {
   const key=String(levelNum); if(!Array.isArray(save.kingdomByLevel[key]))save.kingdomByLevel[key]=[];
   return save.kingdomByLevel[key];
 }
-function createKingdomBuilding(type,x,z,constructing=false) {
+const castleLevelTextureLoader = new THREE.TextureLoader();
+const castleLevelTextureCache = new Map();
+function applyCastleLevelVisual(root, level) {
+  if (!root) return;
+  const safeLevel = Math.max(1, Math.min(7, Number(level) || 1));
+  const oldVisual = root.getObjectByName('castle-level-photo');
+  if (oldVisual) {
+    root.remove(oldVisual);
+    oldVisual.material?.map?.dispose?.();
+    oldVisual.material?.dispose?.();
+  }
+  let texture = castleLevelTextureCache.get(safeLevel);
+  if (!texture) {
+    texture = castleLevelTextureLoader.load('./images/treasure-island/castle/' + safeLevel + '.png');
+    texture.colorSpace = THREE.SRGBColorSpace;
+    castleLevelTextureCache.set(safeLevel, texture);
+  }
+  const material = new THREE.SpriteMaterial({
+    map: texture,
+    transparent: true,
+    alphaTest: 0.035,
+    depthWrite: false
+  });
+  const photo = new THREE.Sprite(material);
+  photo.name = 'castle-level-photo';
+  photo.position.set(0, 6.2, 0);
+  photo.scale.set(12.5, 12.5, 1);
+  photo.renderOrder = 5;
+  root.add(photo);
+}
+function createKingdomBuilding(type,x,z,constructing=false,buildingLevel=1) {
   const root=new THREE.Group();root.userData.farmCropParts=[];const stone=new THREE.MeshStandardMaterial({color:type==='house'?0xc9a77b:0x858b94,roughness:.9}), dark=new THREE.MeshStandardMaterial({color:0x4b5563}), wood=new THREE.MeshStandardMaterial({color:0x80512e}), roof=new THREE.MeshStandardMaterial({color:type==='house'?0x9f3d2d:0x374151});const gold=new THREE.MeshStandardMaterial({color:0xd6a52b,metalness:.45,roughness:.4});
   const box=(w,h,d,mat,px,py,pz)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(px,py,pz);m.castShadow=true;m.receiveShadow=true;root.add(m);};
   if(type==='house'){
     box(5,3.2,4.5,stone,0,1.6,0);const r=new THREE.Mesh(new THREE.ConeGeometry(3.65,2.5,4),roof);r.position.y=4.35;r.rotation.y=Math.PI/4;r.castShadow=true;root.add(r);box(1.05,1.8,.18,wood,0,.9,2.28);
   }else if(type==='castle'){
-    box(8,1.2,8,dark,0,.6,0);box(6.4,4.2,6.4,stone,0,3.1,0);
-    for(const p of [[-3.5,-3.5],[3.5,-3.5],[-3.5,3.5],[3.5,3.5]]){const t=new THREE.Mesh(new THREE.CylinderGeometry(.95,1.15,6.5,8),stone);t.position.set(p[0],3.85,p[1]);t.castShadow=true;root.add(t);const c=new THREE.Mesh(new THREE.ConeGeometry(1.35,2.1,8),roof);c.position.set(p[0],8.1,p[1]);root.add(c);}
-    box(1.35,2.7,.2,wood,0,1.35,3.22);
+    // The user's seven supplied castle photos are the actual level 1–7 appearances.
+    applyCastleLevelVisual(root, buildingLevel);
   }else if(type==='barracks'){
     box(6,2.8,5,stone,0,1.4,0);const r=new THREE.Mesh(new THREE.ConeGeometry(4.5,2.2,4),roof);r.position.y=3.9;r.rotation.y=Math.PI/4;root.add(r);for(let i=-1;i<=1;i++)box(.8,1.8,.12,wood,i*1.65,.9,2.55);
     box(2.8,.18,.18,gold,0,2.3,2.62);
@@ -952,7 +981,7 @@ function createKingdomFighter(x,z,index,role='knight'){
   kingdomFighters.push({mesh:root,role,cooldown:.3*(index%3),ox:root.position.x,oz:root.position.z});
 }
 function restoreKingdomForLevel(){
-  const list=kingdomSaveList();for(const b of list){const mesh=createKingdomBuilding(b.type,b.x,b.z,false);const level=Math.max(1,Math.min(7,Number(b.level)||1));mesh.scale.setScalar(1+(level-1)*.055);kingdomBuildings.push({...b,level,mesh,hp:Number(b.hp)||100,maxHp:100+(level-1)*60});}
+  const list=kingdomSaveList();for(const b of list){const level=Math.max(1,Math.min(7,Number(b.level)||1));const mesh=createKingdomBuilding(b.type,b.x,b.z,false,level);if(b.type!=='castle')mesh.scale.setScalar(1+(level-1)*.055);kingdomBuildings.push({...b,level,mesh,hp:Number(b.hp)||100,maxHp:100+(level-1)*60});}
   const barracks=kingdomBuildings.find(b=>b.type==='training'||b.type==='barracks'),count=Math.max(0,Number(save.fightersByLevel[String(levelNum)]||0));
   const archers=Math.min(count,Math.max(0,Number(save.archersByLevel?.[String(levelNum)]||0))),cavalry=Math.min(count-archers,Math.max(0,Number(save.cavalryByLevel?.[String(levelNum)]||0))),knights=Math.max(0,count-archers-cavalry),spawn=barracks||{x:0,z:20};
   // Use one continuous formation index across all troop roles so restored soldiers
@@ -1012,7 +1041,7 @@ function upgradeKingdomBuilding(index){
   if((save.coins||0)<cost){showToast('You need '+cost+' coins to upgrade this building.');return;}
   save.coins-=cost;record.level=level+1;record.hp=Math.min(100+(record.level-1)*60,Math.max(1,Number(record.hp)||100)+60);
   const live=kingdomBuildings.find(b=>b.type===record.type&&Math.abs(b.x-record.x)<.1&&Math.abs(b.z-record.z)<.1);
-  if(live){live.level=record.level;live.maxHp=100+(record.level-1)*60;live.hp=record.hp;live.mesh.scale.setScalar(1+(record.level-1)*.055);}
+  if(live){live.level=record.level;live.maxHp=100+(record.level-1)*60;live.hp=record.hp;if(record.type==='castle')applyCastleLevelVisual(live.mesh,record.level);else live.mesh.scale.setScalar(1+(record.level-1)*.055);}
   persistSave();updateHUD();audio.coin();showToast(record.type+' upgraded to level '+record.level+'!');openKingdomMenu();
 }
 function beginKingdomPlacement(type,cost){
@@ -1041,7 +1070,7 @@ function buildKingdomStructure(type,cost,x,z){
   if(type==='farm'&&!save.farmReadyAt)save.farmReadyAt={};
   const record={type,x,z,level:1,hp:100};list.push(record);
   if(type==='farm')save.farmReadyAt[String(levelNum)+':'+Math.round(x)+':'+Math.round(z)]=Date.now()+180000;
-  const mesh=createKingdomBuilding(type,x,z,true);
+  const mesh=createKingdomBuilding(type,x,z,true,1);
   kingdomBuildings.push({...record,mesh,hp:100,maxHp:100,level:1});
   persistSave();updateHUD();audio.coin();showToast(cost.label+' construction started at your chosen location.');
   return true;

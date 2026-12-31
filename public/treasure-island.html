@@ -749,6 +749,34 @@ function addKnightEquipment(model) {
     shield.position.set(0,-0.12,0.02); shield.rotation.y=Math.PI; leftHand.add(shield);
   }
 }
+function applyPremiumGoldArmor(model) {
+  const goldMatCache = new Map();
+  const getGoldMat = (sourceMat) => {
+    const key = `${sourceMat.map?.uuid || 'nomap'}_${sourceMat.normalMap?.uuid || 'nonorm'}`;
+    if (goldMatCache.has(key)) return goldMatCache.get(key);
+    const mat = sourceMat.clone();
+    mat.color = new THREE.Color(mat.map ? 0xfff1c2 : 0xe5b842);
+    mat.metalness = Math.max(0.82, sourceMat.metalness || 0);
+    mat.roughness = THREE.MathUtils.clamp(sourceMat.roughness ?? 0.28, 0.18, 0.36);
+    mat.emissive = new THREE.Color(0x3a2404);
+    mat.emissiveIntensity = 0.14;
+    mat.needsUpdate = true;
+    goldMatCache.set(key, mat);
+    return mat;
+  };
+  model.traverse(obj => {
+    if (!obj.isMesh || !obj.material) return;
+    if (activeWeapon && (obj === activeWeapon || activeWeapon.children.includes(obj))) return;
+    const tag = `${obj.name} ${obj.material.name || ''}`.toLowerCase();
+    const isArmor = /(armor|plate|pauldron|chest|helm|helmet|gauntlet|greave|cuirass|mail|trim|gold)/.test(tag);
+    const isSkinOrHair = /(skin|face|head|body|hand|eye|hair|brow|beard|cloth|cape|leather|wood|blade|sword)/.test(tag);
+    if (isArmor && !isSkinOrHair) {
+      obj.material = Array.isArray(obj.material) ? obj.material.map(getGoldMat) : getGoldMat(obj.material);
+    }
+    obj.castShadow = true;
+    obj.receiveShadow = true;
+  });
+}
 async function loadKnightHero(token) {
   try {
     const gltf = await heroLoader.loadAsync('./images/treasure-island/hero/danat-hero-animated.glb');
@@ -769,17 +797,20 @@ async function loadKnightHero(token) {
     const scaled = new THREE.Box3().setFromObject(model);
     model.position.y -= scaled.min.y;
     addKnightEquipment(model);
+    applyPremiumGoldArmor(model);
     player.clear(); player.add(model); player.scale.setScalar(1);
     heroMixer = new THREE.AnimationMixer(model); heroActions={}; heroActiveAction=null;
+    const clipNames = (gltf.animations || []).map(c => c.name);
+    console.info('[DanatHero] GLB animation clips:', clipNames);
     for (const clip of gltf.animations || []) {
       const n=clip.name.toLowerCase();
       // Root-motion clips translate the mesh independently of the player controller.
       // That makes the knight slide out of view and then snap back; use in-place clips only.
       const isRootMotion = n.includes('root') || n.includes('rootmotion');
-      if(n.includes('idle') && !isRootMotion) heroActions.idle=heroMixer.clipAction(clip);
-      else if(n.includes('walk') && !isRootMotion) heroActions.walk=heroMixer.clipAction(clip);
-      else if(n.includes('run') && !isRootMotion) heroActions.run=heroMixer.clipAction(clip);
-      else if(n === 'attack') { const action=heroMixer.clipAction(clip); action.setLoop(THREE.LoopOnce,1); action.clampWhenFinished=true; heroActions.attack=action; }
+      if(!heroActions.idle && !isRootMotion && /idle|stand|breath/.test(n)) heroActions.idle=heroMixer.clipAction(clip);
+      else if(!heroActions.walk && !isRootMotion && /walk/.test(n)) heroActions.walk=heroMixer.clipAction(clip);
+      else if(!heroActions.run && !isRootMotion && /run|sprint/.test(n)) heroActions.run=heroMixer.clipAction(clip);
+      else if(!heroActions.attack && (n === 'attack' || /attack|slash|swing|strike|hit/.test(n))) { const action=heroMixer.clipAction(clip); action.setLoop(THREE.LoopOnce,1); action.clampWhenFinished=true; heroActions.attack=action; }
     }
     heroRightArm=model.getObjectByName('upperarm_R') || model.getObjectByName('UpperArm_R') || null;
     // This uploaded GLB is a Mixamo rig with 22 bones but NO animation clips.
@@ -1007,7 +1038,7 @@ function createBuildingTimerLabel(root, initialText) {
   const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:false,depthWrite:false}));
   sprite.name='building-construction-timer';sprite.scale.set(7.2,1.8,1);
   const topY=root.userData.timerLabelY||9;
-  sprite.position.set(0,topY,0);sprite.renderOrder=50;root.add(sprite);
+  sprite.position.set(0,topY,0);sprite.renderOrder=90;root.add(sprite);
   sprite.userData.draw=(text)=>{
     ctx.clearRect(0,0,canvas.width,canvas.height);
     ctx.fillStyle='rgba(9,18,30,0.94)';ctx.strokeStyle='#f5c542';ctx.lineWidth=7;
@@ -1373,7 +1404,12 @@ function updateFarmGrowthVisuals(){
 function updateKingdomConstruction(dt){
   for(let i=kingdomBuildAnimations.length-1;i>=0;i--){
     const a=kingdomBuildAnimations[i];a.elapsed+=dt;const remaining=Math.max(0,a.duration-a.elapsed),seconds=Math.ceil(remaining);
-    if(a.timerLabel&&seconds!==a.lastSecond){a.timerLabel.userData.draw((a.mode==='upgrade'?'UPGRADING':'BUILDING')+' • '+seconds+'s');a.lastSecond=seconds;}
+    if(a.timerLabel&&seconds!==a.lastSecond){
+      const mins=String(Math.floor(seconds/60)).padStart(2,'0');
+      const secs=String(seconds%60).padStart(2,'0');
+      a.timerLabel.userData.draw((a.mode==='upgrade'?'UPGRADING':'BUILDING')+' • '+mins+':'+secs);
+      a.lastSecond=seconds;
+    }
     if(a.mode==='build'){
       const p=Math.min(1,a.elapsed/a.duration),visibleCount=Math.max(1,Math.ceil(p*a.parts.length));
       a.parts.forEach((part,index)=>{part.visible=index<visibleCount;});
@@ -1478,6 +1514,21 @@ function addGrassCover(radius,count,seed){
   blades.instanceMatrix.needsUpdate=true;blades.frustumCulled=false;worldGroup.add(blades);
 }
 
+function findSafeHeroSpawn(preferredX = 0, preferredZ = 12) {
+  const candidates = [
+    [preferredX, preferredZ],
+    [0, 18], [10, 12], [-10, 12], [0, 4], [16, 0], [-16, 0], [0, -14]
+  ];
+  for (const [x, z] of candidates) {
+    const blocked = kingdomBuildings.some(b => {
+      if (!b.mesh?.visible || b.destroyed) return false;
+      const minDist = Math.max(3.6, kingdomBuildingFootprint(b.type) * 0.85) + 1.4;
+      return Math.hypot(x - Number(b.x), z - Number(b.z)) < minDist;
+    });
+    if (!blocked) return [x, z];
+  }
+  return [preferredX, preferredZ];
+}
 function buildLevel(num) {
   levelNum = Math.max(1, Math.min(50, num));
   const worldIdx = Math.floor((levelNum - 1) / 10);
@@ -1592,8 +1643,9 @@ function buildLevel(num) {
   portalGroup.add(ring, inner); portalGroup.position.set(0, 0, -85); worldGroup.add(portalGroup);
   portal = { group: portalGroup, inner, x: 0, z: -85 };
 
-  player.position.set(0, 0, 12); pState.velY = 0; pState.onGround = true; pState.yaw = Math.PI; pState.camYaw = 0; pState.autoTarget = null; pState.autoActionCooldown = 0;
   restoreKingdomForLevel();
+  const [safeX, safeZ] = findSafeHeroSpawn(0, 12);
+  player.position.set(safeX, 0, safeZ); pState.velY = 0; pState.onGround = true; pState.yaw = Math.PI; pState.camYaw = 0; pState.autoTarget = null; pState.autoActionCooldown = 0;
   updateHUD();
   showToast(`${wCfg.name} — Level ${levelNum}`);
 }
@@ -2040,7 +2092,9 @@ function animate(now) {
   const dt = Math.min(0.05, (now - lastTime) / 1000); lastTime = now;
   if (waterMesh) waterMesh.position.y = -0.8 + Math.sin(now * 0.0018) * 0.16;
   updateKingdomConstruction(dt);
-  updateFarmGrowthVisuals();
+  if (!updateFarmGrowthVisuals._accum) updateFarmGrowthVisuals._accum = 0;
+  updateFarmGrowthVisuals._accum += dt;
+  if (updateFarmGrowthVisuals._accum >= 0.25) { updateFarmGrowthVisuals._accum = 0; updateFarmGrowthVisuals(); }
   if (playing && !paused) updateKingdomTradeRoutes(dt);
 
   if (playing && !paused) {
@@ -2144,7 +2198,15 @@ function animate(now) {
       const progress = 1 - attackMotion / 0.42;
       const swingAngle = Math.sin(progress * Math.PI) * 1.95;
       if (!heroModelLoaded) { armR.rotation.x -= swingAngle * 0.55; if (activeWeapon) activeWeapon.rotation.x = swingAngle; }
-    } else if (!heroModelLoaded && activeWeapon) { activeWeapon.rotation.x *= 0.72; if (Math.abs(activeWeapon.rotation.x) < 0.015) activeWeapon.rotation.x = 0; }
+      else if (activeWeapon && !heroActions.attack) {
+        activeWeapon.rotation.x = -0.35 + swingAngle * 0.55;
+        activeWeapon.rotation.z = -0.18 - Math.sin(progress * Math.PI) * 0.45;
+      }
+    } else if (activeWeapon && (!heroModelLoaded || !heroActions.attack)) {
+      activeWeapon.rotation.x *= 0.72;
+      activeWeapon.rotation.z = THREE.MathUtils.damp(activeWeapon.rotation.z, -0.18, 10, dt);
+      if (Math.abs(activeWeapon.rotation.x) < 0.015) activeWeapon.rotation.x = 0;
+    }
 
     const rDist = Math.hypot(player.position.x, player.position.z);
     if (!bridgeBuilt) { if(rDist>46){player.position.x=(player.position.x/rDist)*46;player.position.z=(player.position.z/rDist)*46;} }

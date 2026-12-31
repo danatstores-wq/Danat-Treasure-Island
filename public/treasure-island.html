@@ -750,32 +750,36 @@ function addKnightEquipment(model) {
   }
 }
 function applyPremiumGoldArmor(model) {
-  const goldMatCache = new Map();
-  const getGoldMat = (sourceMat) => {
-    const key = `${sourceMat.map?.uuid || 'nomap'}_${sourceMat.normalMap?.uuid || 'nonorm'}`;
-    if (goldMatCache.has(key)) return goldMatCache.get(key);
-    const mat = sourceMat.clone();
-    mat.color = new THREE.Color(mat.map ? 0xfff1c2 : 0xe5b842);
-    mat.metalness = Math.max(0.82, sourceMat.metalness || 0);
-    mat.roughness = THREE.MathUtils.clamp(sourceMat.roughness ?? 0.28, 0.18, 0.36);
-    mat.emissive = new THREE.Color(0x3a2404);
-    mat.emissiveIntensity = 0.14;
-    mat.needsUpdate = true;
-    goldMatCache.set(key, mat);
-    return mat;
-  };
-  model.traverse(obj => {
-    if (!obj.isMesh || !obj.material) return;
-    if (activeWeapon && (obj === activeWeapon || activeWeapon.children.includes(obj))) return;
-    const tag = `${obj.name} ${obj.material.name || ''}`.toLowerCase();
-    const isArmor = /(armor|plate|pauldron|chest|helm|helmet|gauntlet|greave|cuirass|mail|trim|gold)/.test(tag);
-    const isSkinOrHair = /(skin|face|head|body|hand|eye|hair|brow|beard|cloth|cape|leather|wood|blade|sword)/.test(tag);
-    if (isArmor && !isSkinOrHair) {
-      obj.material = Array.isArray(obj.material) ? obj.material.map(getGoldMat) : getGoldMat(obj.material);
-    }
-    obj.castShadow = true;
-    obj.receiveShadow = true;
-  });
+  try {
+    const goldMatCache = new Map();
+    const getGoldMat = (sourceMat) => {
+      if (!sourceMat || !sourceMat.isMeshStandardMaterial) return sourceMat;
+      const key = `${sourceMat.map?.uuid || 'nomap'}_${sourceMat.normalMap?.uuid || 'nonorm'}`;
+      if (goldMatCache.has(key)) return goldMatCache.get(key);
+      const mat = sourceMat.clone();
+      if (mat.color) mat.color = new THREE.Color(mat.map ? 0xfff1c2 : 0xe5b842);
+      mat.metalness = Math.max(0.82, sourceMat.metalness || 0);
+      mat.roughness = THREE.MathUtils.clamp(sourceMat.roughness ?? 0.28, 0.18, 0.36);
+      if (mat.emissive) { mat.emissive = new THREE.Color(0x3a2404); mat.emissiveIntensity = 0.14; }
+      mat.needsUpdate = true;
+      goldMatCache.set(key, mat);
+      return mat;
+    };
+    model.traverse(obj => {
+      if (!obj.isMesh || !obj.material) return;
+      if (activeWeapon && (obj === activeWeapon || activeWeapon.children.includes(obj))) return;
+      const tag = `${obj.name || ''} ${obj.material.name || ''}`.toLowerCase();
+      const isArmor = /(armor|plate|pauldron|chest|helm|helmet|gauntlet|greave|cuirass|mail|trim|gold)/.test(tag);
+      const isSkinOrHair = /(skin|face|head|body|hand|eye|hair|brow|beard|cloth|cape|leather|wood|blade|sword)/.test(tag);
+      if (isArmor && !isSkinOrHair) {
+        obj.material = Array.isArray(obj.material) ? obj.material.map(getGoldMat) : getGoldMat(obj.material);
+      }
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+    });
+  } catch (err) {
+    console.warn('[DanatHero] Gold armor pass skipped:', err);
+  }
 }
 async function loadKnightHero(token) {
   try {
@@ -1851,14 +1855,13 @@ canvas.addEventListener('pointerdown', e => {
   }
   const rect = canvas.getBoundingClientRect(); movePointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1; movePointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1; moveRaycaster.setFromCamera(movePointer, camera);
   const hit = moveRaycaster.intersectObjects(worldGroup.children, true).find(h => { let o = h.object; while (o && o !== worldGroup) { if (o.userData && o.userData.actionTarget) return true; o = o.parent; } return false; });
-  if (hit) { let o = hit.object; while (o && o !== worldGroup && !(o.userData && o.userData.actionTarget)) o = o.parent; const actionTarget = o && o.userData.actionTarget; if (actionTarget && actionTarget.ref) { pState.autoTarget = actionTarget; pState.autoActionCooldown = 0; moveTarget = null; if (e.pointerType === 'touch' || e.pointerType === 'pen') { touchMovePointerId = e.pointerId; touchSteeringEnabled = false; touchSteer.x = touchSteer.z = 0; if (canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId); } return; } }
+  if (hit) { let o = hit.object; while (o && o !== worldGroup && !(o.userData && o.userData.actionTarget)) o = o.parent; const actionTarget = o && o.userData.actionTarget; if (actionTarget && actionTarget.ref) { pState.autoTarget = actionTarget; pState.autoActionCooldown = 0; moveTarget = null; if (e.pointerType === 'touch' || e.pointerType === 'pen') { touchMovePointerId = e.pointerId; touchSteeringEnabled = false; touchSteer.x = touchSteer.z = 0; } return; } }
   pState.autoTarget = null;
   if (e.pointerType === 'touch' || e.pointerType === 'pen') {
     touchMovePointerId = e.pointerId; touchStartX = e.clientX; touchStartY = e.clientY;
     // Touch input uses a world destination that follows the finger. A tap leaves
     // that destination active after release; dragging continuously updates it.
     touchSteeringEnabled = false; touchSteer.x = touchSteer.z = 0;
-    if (canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId);
     setTouchMoveTarget(e);
   } else { dragging = true; lastX = e.clientX; }
 });
@@ -2089,6 +2092,7 @@ document.getElementById('btn-hud-exit').onclick = exitTreasureIsland;
 let lastTime = performance.now();
 function animate(now) {
   requestAnimationFrame(animate);
+  try {
   const dt = Math.min(0.05, (now - lastTime) / 1000); lastTime = now;
   if (waterMesh) waterMesh.position.y = -0.8 + Math.sin(now * 0.0018) * 0.16;
   updateKingdomConstruction(dt);
@@ -2308,6 +2312,9 @@ function animate(now) {
   ), 0.12);
   camera.lookAt(player.position.x, player.position.y + 1.65, player.position.z);
   renderer.render(scene, camera);
+  } catch (err) {
+    console.error('[TreasureIsland] Frame error:', err);
+  }
 }
 
 window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });

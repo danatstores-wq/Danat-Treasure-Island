@@ -973,6 +973,29 @@ function applyCastleLevelVisual(root, level) {
     console.error('Unable to load 2D castle level image ' + safeLevel + '.png; keeping the current castle visible.', error);
   });
 }
+function createBuildingTimerLabel(root, initialText) {
+  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=128;
+  const ctx=canvas.getContext('2d');
+  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+  const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:false,depthWrite:false}));
+  sprite.name='building-construction-timer';sprite.scale.set(7.2,1.8,1);
+  const topY=root.userData.timerLabelY||9;
+  sprite.position.set(0,topY,0);sprite.renderOrder=50;root.add(sprite);
+  sprite.userData.draw=(text)=>{
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle='rgba(9,18,30,0.94)';ctx.strokeStyle='#f5c542';ctx.lineWidth=7;
+    ctx.beginPath();ctx.roundRect(8,8,496,112,24);ctx.fill();ctx.stroke();
+    ctx.fillStyle='#fff';ctx.font='bold 43px system-ui, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,256,65);
+    texture.needsUpdate=true;sprite.userData.lastText=text;
+  };
+  sprite.userData.draw(initialText);
+  return sprite;
+}
+function removeBuildingTimerLabel(sprite) {
+  if(!sprite)return;
+  if(sprite.parent)sprite.parent.remove(sprite);
+  sprite.material?.map?.dispose();sprite.material?.dispose();
+}
 function createKingdomBuilding(type,x,z,constructing=false,buildingLevel=1) {
   const root=new THREE.Group();root.userData.farmCropParts=[];const stone=new THREE.MeshStandardMaterial({color:type==='house'?0xc9a77b:0x858b94,roughness:.9}), dark=new THREE.MeshStandardMaterial({color:0x4b5563}), wood=new THREE.MeshStandardMaterial({color:0x80512e}), roof=new THREE.MeshStandardMaterial({color:type==='house'?0x9f3d2d:0x374151});const gold=new THREE.MeshStandardMaterial({color:0xd6a52b,metalness:.45,roughness:.4});
   const box=(w,h,d,mat,px,py,pz)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(px,py,pz);m.castShadow=true;m.receiveShadow=true;root.add(m);};
@@ -1023,7 +1046,7 @@ function createKingdomBuilding(type,x,z,constructing=false,buildingLevel=1) {
     const sail=new THREE.Mesh(new THREE.PlaneGeometry(2.7,3.4),new THREE.MeshStandardMaterial({color:0xe9dfc6,side:THREE.DoubleSide,roughness:.9}));sail.position.set(0,3.5,8.4);root.add(sail);
     const flag=new THREE.Mesh(new THREE.BoxGeometry(.9,.5,.06),new THREE.MeshStandardMaterial({color:0x9f2438}));flag.position.set(0,5.85,8.4);root.add(flag);
   }
-  root.position.set(x,0,z);root.scale.setScalar(1);root.userData.kingdomBuilding=true;root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});worldGroup.add(root);if(type==='farm'){root.userData.actionTarget={kind:'farm',ref:{type:'farm',x,z,mesh:root}};}if(type==='harbor'){root.userData.actionTarget={kind:'harbor',ref:{type:'harbor',x,z,mesh:root}};}if(constructing){const parts=root.children.slice();parts.forEach((part,i)=>{part.visible=i===0;});kingdomBuildAnimations.push({mesh:root,parts,elapsed:0,duration:3.2});}return root;
+  root.position.set(x,0,z);root.scale.setScalar(1);root.userData.kingdomBuilding=true;root.userData.timerLabelY=type==='castle'?17.2:type==='harbor'?8:9;root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});worldGroup.add(root);if(type==='farm'){root.userData.actionTarget={kind:'farm',ref:{type:'farm',x,z,mesh:root}};}if(type==='harbor'){root.userData.actionTarget={kind:'harbor',ref:{type:'harbor',x,z,mesh:root}};}if(constructing){const parts=root.children.slice();parts.forEach((part,i)=>{part.visible=i===0;});const timerLabel=createBuildingTimerLabel(root,'BUILDING • 4s');kingdomBuildAnimations.push({mode:'build',mesh:root,parts,elapsed:0,duration:3.2,timerLabel,lastSecond:-1});}return root;
 }
 function createKingdomFighter(x,z,index,role='knight'){
   const root=new THREE.Group(),armor=new THREE.MeshStandardMaterial({color:role==='archer'?0x426b45:0x9ca3af,metalness:.55,roughness:.42}),dark=new THREE.MeshStandardMaterial({color:0x273449}),gold=new THREE.MeshStandardMaterial({color:0xd6a52b,metalness:.45});
@@ -1125,10 +1148,14 @@ function upgradeKingdomBuilding(index){
   const level=Math.max(1,Math.min(7,Number(record.level)||1)),cost=30*level;
   if(level>=7){showToast('This building has reached maximum level 7.');return;}
   if((save.coins||0)<cost){showToast('You need '+cost+' coins to upgrade this building.');return;}
-  save.coins-=cost;record.level=level+1;record.hp=Math.min(100+(record.level-1)*60,Math.max(1,Number(record.hp)||100)+60);
   const live=kingdomBuildings.find(b=>b.type===record.type&&Math.abs(b.x-record.x)<.1&&Math.abs(b.z-record.z)<.1);
-  if(live){live.level=record.level;live.maxHp=100+(record.level-1)*60;live.hp=record.hp;if(record.type==='castle')applyCastleLevelVisual(live.mesh,record.level);else live.mesh.scale.setScalar(1+(record.level-1)*.055);}
-  persistSave();updateHUD();audio.coin();showToast(record.type+' upgraded to level '+record.level+'!');openKingdomMenu();
+  if(!live||!live.mesh){showToast('Building could not be found for upgrade.');return;}
+  if(kingdomBuildAnimations.some(a=>a.mesh===live.mesh)){showToast('This building is already being constructed or upgraded.');return;}
+  save.coins-=cost;persistSave();updateHUD();audio.coin();
+  const nextLevel=level+1,nextHp=Math.min(100+(nextLevel-1)*60,Math.max(1,Number(record.hp)||100)+60);
+  const timerLabel=createBuildingTimerLabel(live.mesh,'UPGRADING • 5s');
+  kingdomBuildAnimations.push({mode:'upgrade',mesh:live.mesh,elapsed:0,duration:4.5,timerLabel,lastSecond:-1,record,live,nextLevel,nextHp});
+  showToast(record.type+' upgrade started. Your building will stay visible.');openKingdomMenu();
 }
 function beginKingdomPlacement(type,cost){
   pendingKingdomBuild={type,cost};
@@ -1296,10 +1323,23 @@ function updateFarmGrowthVisuals(){
 
 function updateKingdomConstruction(dt){
   for(let i=kingdomBuildAnimations.length-1;i>=0;i--){
-    const a=kingdomBuildAnimations[i];a.elapsed+=dt;const p=Math.min(1,a.elapsed/a.duration);
-    const visibleCount=Math.max(1,Math.ceil(p*a.parts.length));
-    a.parts.forEach((part,index)=>{part.visible=index<visibleCount;});
-    if(p>=1){a.parts.forEach(part=>{part.visible=true;});kingdomBuildAnimations.splice(i,1);showToast('Construction completed!');audio.win();}
+    const a=kingdomBuildAnimations[i];a.elapsed+=dt;const remaining=Math.max(0,a.duration-a.elapsed),seconds=Math.ceil(remaining);
+    if(a.timerLabel&&seconds!==a.lastSecond){a.timerLabel.userData.draw((a.mode==='upgrade'?'UPGRADING':'BUILDING')+' • '+seconds+'s');a.lastSecond=seconds;}
+    if(a.mode==='build'){
+      const p=Math.min(1,a.elapsed/a.duration),visibleCount=Math.max(1,Math.ceil(p*a.parts.length));
+      a.parts.forEach((part,index)=>{part.visible=index<visibleCount;});
+    }
+    if(a.elapsed>=a.duration){
+      if(a.mode==='build'){
+        a.parts.forEach(part=>{part.visible=true;});
+        removeBuildingTimerLabel(a.timerLabel);kingdomBuildAnimations.splice(i,1);showToast('Construction completed!');audio.win();
+      }else{
+        a.record.level=a.nextLevel;a.record.hp=a.nextHp;
+        a.live.level=a.nextLevel;a.live.maxHp=100+(a.nextLevel-1)*60;a.live.hp=a.nextHp;
+        if(a.live.type==='castle')applyCastleLevelVisual(a.live.mesh,a.nextLevel);else a.live.mesh.scale.setScalar(1+(a.nextLevel-1)*.055);
+        removeBuildingTimerLabel(a.timerLabel);kingdomBuildAnimations.splice(i,1);persistSave();updateHUD();showToast(a.live.type+' upgraded to level '+a.nextLevel+'!');audio.win();
+      }
+    }
   }
 }
 
@@ -1541,8 +1581,8 @@ function spawnCollectible(type, x, z) {
     const mat = type === 'gem' ? new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.4 }) : new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.6 });
     m = new THREE.Mesh(geo, mat); m.castShadow = true;
   }
-  // Lift the flat coin above the island grass so it is not buried by ground cover.
-  m.position.set(x, type === 'coin' ? 0.34 : 1.1, z); worldGroup.add(m);
+  // Keep the Danat coin lying flat with its logo facing up, but floating clearly above the grass.
+  m.position.set(x, type === 'coin' ? 1.1 : 1.1, z); worldGroup.add(m);
   collectibles.push({ type, mesh: m, x, z, got: false });
 }
 
@@ -2027,10 +2067,8 @@ function animate(now) {
 
     for (const c of collectibles) {
       if (c.got) continue;
-      // Coins rest flat with the Danat logo facing upward; gems and artifacts hover higher.
-      c.mesh.position.y = c.type === 'coin'
-        ? 0.1 + Math.sin(now * 0.004 + c.x) * 0.035
-        : 1.1 + Math.sin(now * 0.004 + c.x) * 0.2;
+      // Danat coins keep their flat, logo-up orientation while floating and gently bobbing like the other collectibles.
+      c.mesh.position.y = 1.1 + Math.sin(now * 0.004 + c.x) * 0.2;
       if (Math.hypot(player.position.x - c.x, player.position.z - c.z) < 1.65) {
         c.got = true; c.mesh.visible = false; audio.coin();
         if (c.type === 'coin') save.coins += 10; else if (c.type === 'gem') save.gems += 1; else { levelArtifacts++; save.artifacts += 1; showToast(`Artifact ${levelArtifacts}/${levelArtifactsTotal}!`); }

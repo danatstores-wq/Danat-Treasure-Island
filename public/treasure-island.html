@@ -919,6 +919,27 @@ function kingdomSaveList() {
   const key=String(levelNum); if(!Array.isArray(save.kingdomByLevel[key]))save.kingdomByLevel[key]=[];
   return save.kingdomByLevel[key];
 }
+function ensureKingdomBuildingIds(list) {
+  for (const item of list) {
+    if (!item.id) {
+      item.id = `${item.type}_${Math.round(Number(item.x) * 10)}_${Math.round(Number(item.z) * 10)}_${Math.random().toString(36).slice(2, 7)}`;
+    }
+  }
+  return list;
+}
+function findKingdomBuildingRecord(building) {
+  const list = ensureKingdomBuildingIds(kingdomSaveList());
+  if (!building) return { list, index: -1, record: null };
+  let index = building.id ? list.findIndex(b => b.id === building.id) : -1;
+  if (index < 0) {
+    index = list.findIndex(b =>
+      b.type === building.type &&
+      Math.abs(Number(b.x) - building.x) < 0.1 &&
+      Math.abs(Number(b.z) - building.z) < 0.1
+    );
+  }
+  return { list, index, record: index >= 0 ? list[index] : null };
+}
 const castleLevelTextureLoader = new THREE.TextureLoader();
 const castleLevelTextureCache = new Map();
 const castleLevelTexturePending = new Map();
@@ -1069,7 +1090,7 @@ function createKingdomBuilding(type,x,z,constructing=false,buildingLevel=1) {
   root.position.set(x,0,z);root.scale.setScalar(1);root.userData.kingdomBuilding=true;root.userData.timerLabelY=type==='castle'?17.2:type==='harbor'?8:9;root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});worldGroup.add(root);if(type==='farm'){root.userData.actionTarget={kind:'farm',ref:{type:'farm',x,z,mesh:root}};}if(type==='harbor'){root.userData.actionTarget={kind:'harbor',ref:{type:'harbor',x,z,mesh:root}};}if(constructing){const parts=root.children.slice();parts.forEach((part,i)=>{part.visible=i===0;});const timerLabel=createBuildingTimerLabel(root,'BUILDING • 4s');kingdomBuildAnimations.push({mode:'build',mesh:root,parts,elapsed:0,duration:3.2,timerLabel,lastSecond:-1});}
   // Invisible, tall hit volume makes the complete visible building easy to select,
   // including the transparent edges and upper part of the supplied 2D castle art.
-  const hitRadius=type==='castle'?3.6:Math.max(3.2,kingdomBuildingFootprint(type)*0.82);
+  const hitRadius=type==='castle'?2.8:Math.max(3.2,kingdomBuildingFootprint(type)*0.82);
   const hitHeight=type==='castle'?22: type==='harbor'?10:9;
   const hitMaterial=new THREE.MeshBasicMaterial({transparent:true,opacity:0,colorWrite:false,depthWrite:false,side:THREE.DoubleSide});
   const hitVolume=new THREE.Mesh(new THREE.CylinderGeometry(hitRadius,hitRadius,hitHeight,16),hitMaterial);
@@ -1360,10 +1381,17 @@ function updateKingdomConstruction(dt){
     if(a.elapsed>=a.duration){
       if(a.mode==='build'){
         a.parts.forEach(part=>{part.visible=true;});
-        if(a.mesh?.userData?.kingdomBuilding && a.mesh.children.some(part=>part.geometry?.type==='BoxGeometry') && a.mesh.userData.timerLabelY===17.2){
-          // Replace the castle scaffolding with the user's final level photo in-place.
-          for(const part of a.parts){if(part.parent===a.mesh){a.mesh.remove(part);part.geometry?.dispose();if(Array.isArray(part.material))part.material.forEach(m=>m.dispose());else part.material?.dispose();}}
-          applyCastleLevelVisual(a.mesh,1);
+        const live = kingdomBuildings.find(b => b.mesh === a.mesh);
+        const targetLevel = Math.max(1, Math.min(7, Number(live?.level) || 1));
+        if(a.mesh?.userData?.kingdomBuilding && a.mesh.userData.timerLabelY===17.2){
+          for(const part of a.parts){
+            if(part.parent===a.mesh && part.name !== 'castle-level-photo'){
+              a.mesh.remove(part);part.geometry?.dispose();
+              if(Array.isArray(part.material))part.material.forEach(m=>m.dispose());
+              else part.material?.dispose();
+            }
+          }
+          applyCastleLevelVisual(a.mesh, targetLevel);
         }
         removeBuildingTimerLabel(a.timerLabel);kingdomBuildAnimations.splice(i,1);showToast('Construction completed!');audio.win();
       }else{
@@ -1570,52 +1598,75 @@ function buildLevel(num) {
   showToast(`${wCfg.name} — Level ${levelNum}`);
 }
 
+const coinTextureLoader = new THREE.TextureLoader();
+let cachedCoinTexture = null;
+let coinTexturePromise = null;
+function getDanatCoinTexture() {
+  if (cachedCoinTexture) return Promise.resolve(cachedCoinTexture);
+  if (!coinTexturePromise) {
+    coinTexturePromise = new Promise((resolve, reject) => {
+      coinTextureLoader.load(
+        './images/treasure-island/danat-coin.png',
+        texture => {
+          texture.colorSpace = THREE.SRGBColorSpace;
+          cachedCoinTexture = texture;
+          resolve(texture);
+        },
+        undefined,
+        reject
+      );
+    }).catch(error => {
+      coinTexturePromise = null;
+      console.error('Danat coin logo failed to load; keeping gold face.', error);
+      return null;
+    });
+  }
+  return coinTexturePromise;
+}
+
 function spawnCollectible(type, x, z) {
   let m;
   if (type === 'coin') {
     const coin = new THREE.Group();
-    const edge = new THREE.Mesh(new THREE.CylinderGeometry(0.47, 0.47, 0.13, 32), new THREE.MeshStandardMaterial({ color: 0xd69b16, metalness: 0.82, roughness: 0.28 }));
-    // Keep the cylinder's default Y axis. Rotating the complete coin below
-    // lays the cylinder flat and turns its logo faces upward.
-    edge.castShadow = true; coin.add(edge);
-    const faceMaterial = new THREE.MeshBasicMaterial({ color: 0xf5c542, side: THREE.DoubleSide });
-    // The gold face is visible immediately; the Danat logo is applied as soon
-    // as its image finishes loading, so a slow texture cannot hide the coin.
-    new THREE.TextureLoader().load(
-      './images/treasure-island/danat-coin.png',
-      texture => {
-        texture.colorSpace = THREE.SRGBColorSpace;
-        faceMaterial.map = texture;
-        faceMaterial.needsUpdate = true;
-      },
-      undefined,
-      error => console.error('Danat coin logo failed to load; keeping the visible gold coin face.', error)
+    const edge = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.55, 0.55, 0.14, 28),
+      new THREE.MeshStandardMaterial({ color: 0xd69b16, metalness: 0.82, roughness: 0.28 })
     );
-    const frontFace = new THREE.Mesh(new THREE.CircleGeometry(0.44, 32), faceMaterial);
-    frontFace.position.z = 0.071; coin.add(frontFace);
-    const backFace = new THREE.Mesh(new THREE.CircleGeometry(0.44, 32), faceMaterial);
-    backFace.position.z = -0.071; backFace.rotation.y = Math.PI; coin.add(backFace);
-    // Lay the coin flat so its Danat logo face points upward and is readable.
-    coin.rotation.x = -Math.PI / 2;
-    coin.scale.setScalar(1.45);
+    edge.rotation.x = Math.PI / 2;
+    edge.castShadow = true;
+    coin.add(edge);
+
+    const faceMaterial = new THREE.MeshBasicMaterial({ color: 0xf5c542, side: THREE.DoubleSide });
+    getDanatCoinTexture().then(texture => {
+      if (!texture) return;
+      faceMaterial.map = texture;
+      faceMaterial.needsUpdate = true;
+    });
+
+    const frontFace = new THREE.Mesh(new THREE.CircleGeometry(0.5, 28), faceMaterial);
+    frontFace.position.z = 0.075;
+    coin.add(frontFace);
+
+    const backFace = new THREE.Mesh(new THREE.CircleGeometry(0.5, 28), faceMaterial);
+    backFace.position.z = -0.075;
+    backFace.rotation.y = Math.PI;
+    coin.add(backFace);
+
+    coin.scale.setScalar(1.35);
     coin.traverse(part => {
-      if (part.isMesh) {
-        part.castShadow = true;
-        part.renderOrder = 12;
-        if (part.material && part !== edge) {
-          part.material.depthTest = false;
-          part.material.needsUpdate = true;
-        }
-      }
+      if (part.isMesh) part.castShadow = true;
     });
     m = coin;
   } else {
     const geo = type === 'gem' ? new THREE.OctahedronGeometry(0.5) : new THREE.DodecahedronGeometry(0.75);
-    const mat = type === 'gem' ? new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.4 }) : new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.6 });
-    m = new THREE.Mesh(geo, mat); m.castShadow = true;
+    const mat = type === 'gem'
+      ? new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.4 })
+      : new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.6 });
+    m = new THREE.Mesh(geo, mat);
+    m.castShadow = true;
   }
-  // Keep the Danat coin lying flat with its logo facing up, but floating clearly above the grass.
-  m.position.set(x, type === 'coin' ? 1.1 : 1.1, z); worldGroup.add(m);
+  m.position.set(x, 1.25, z);
+  worldGroup.add(m);
   collectibles.push({ type, mesh: m, x, z, got: false });
 }
 
@@ -1728,7 +1779,7 @@ canvas.addEventListener('pointerdown', e => {
     for(const candidate of kingdomBuildings){
       if(!candidate.mesh?.visible)continue;
       const distance=Math.hypot(buildingGroundPoint.x-Number(candidate.x),buildingGroundPoint.z-Number(candidate.z));
-      const hitRadius=candidate.type==='castle'?3.6:Math.max(3.2,kingdomBuildingFootprint(candidate.type)*0.72);
+      const hitRadius=candidate.type==='castle'?2.8:Math.max(3.2,kingdomBuildingFootprint(candidate.type)*0.72);
       if(distance<=hitRadius&&distance<nearestBuildingDistance){selectedBuilding=candidate;nearestBuildingDistance=distance;}
     }
     if(selectedBuilding){e.preventDefault();e.stopPropagation();openBuildingActionMenu(selectedBuilding);return;}
@@ -2060,13 +2111,22 @@ function animate(now) {
       if (!hasLocomotionClip) {
         const phase = pState.walkPhase;
         const amount = isRunning ? 0.82 : 0.62;
-        const playerWorldQ = player.getWorldQuaternion(new THREE.Quaternion());
-        const swingAxisWorld = new THREE.Vector3(1, 0, 0).applyQuaternion(playerWorldQ).normalize();
+        if (!window._gaitScratch) {
+          window._gaitScratch = {
+            playerQ: new THREE.Quaternion(),
+            parentQ: new THREE.Quaternion(),
+            deltaQ: new THREE.Quaternion(),
+            targetQ: new THREE.Quaternion(),
+            swingAxis: new THREE.Vector3(),
+            localAxis: new THREE.Vector3()
+          };
+        }
+        const gs = window._gaitScratch;
+        player.getWorldQuaternion(gs.playerQ);
+        gs.swingAxis.set(1, 0, 0).applyQuaternion(gs.playerQ).normalize();
         for (const item of gaitBones) {
-          // Rotate around the character's left-right axis in world space, converted
-          // into each joint's parent space. This works with Mixamo's rotated bind pose.
-          const parentWorldQ = item.bone.parent.getWorldQuaternion(new THREE.Quaternion());
-          const localAxis = swingAxisWorld.clone().applyQuaternion(parentWorldQ.invert()).normalize();
+          item.bone.parent.getWorldQuaternion(gs.parentQ);
+          gs.localAxis.copy(gs.swingAxis).applyQuaternion(gs.parentQ.invert()).normalize();
           const stride = Math.sin(phase) * amount * item.side;
           let angle = 0;
           if (item.kind === 'thigh') angle = stride;
@@ -2074,9 +2134,9 @@ function animate(now) {
           else if (item.kind === 'arm') angle = -stride * 0.9;
           else if (item.kind === 'forearm') angle = 0.12 + Math.max(0, Math.sin(phase) * item.side) * 0.28;
           if (!moving) angle = 0;
-          const delta = new THREE.Quaternion().setFromAxisAngle(localAxis, angle);
-          const target = item.base.clone().premultiply(delta);
-          item.bone.quaternion.slerp(target, 1 - Math.exp(-(moving ? 14 : 10) * dt));
+          gs.deltaQ.setFromAxisAngle(gs.localAxis, angle);
+          gs.targetQ.copy(item.base).premultiply(gs.deltaQ);
+          item.bone.quaternion.slerp(gs.targetQ, 1 - Math.exp(-(moving ? 14 : 10) * dt));
         }
       }
     }
@@ -2123,8 +2183,8 @@ function animate(now) {
 
     for (const c of collectibles) {
       if (c.got) continue;
-      // Danat coins keep their flat, logo-up orientation while floating and gently bobbing like the other collectibles.
-      c.mesh.position.y = 1.1 + Math.sin(now * 0.004 + c.x) * 0.2;
+      if (c.type === 'coin') c.mesh.rotation.y += dt * 1.4;
+      c.mesh.position.y = 1.25 + Math.sin(now * 0.004 + c.x) * 0.2;
       if (Math.hypot(player.position.x - c.x, player.position.z - c.z) < 1.65) {
         c.got = true; c.mesh.visible = false; audio.coin();
         if (c.type === 'coin') save.coins += 10; else if (c.type === 'gem') save.gems += 1; else { levelArtifacts++; save.artifacts += 1; showToast(`Artifact ${levelArtifacts}/${levelArtifactsTotal}!`); }

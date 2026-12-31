@@ -560,9 +560,12 @@ class AudioManager {
 const audio = new AudioManager();
 
 const canvas = document.getElementById('game-canvas');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-renderer.shadowMap.enabled = true;
+// Mobile GPUs were rendering the full island at up to 2x device resolution
+// with soft shadows, which can exhaust graphics memory on phones.
+const isMobileDevice = window.matchMedia('(max-width: 700px), (pointer: coarse)').matches;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobileDevice });
+renderer.setPixelRatio(isMobileDevice ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = !isMobileDevice;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
@@ -579,9 +582,21 @@ scene.add(dirLight);
 
 function applyGraphics() {
   const g = save.settings.graphics;
-  if (g === 'low') { renderer.setPixelRatio(1); renderer.shadowMap.enabled = false; }
-  else if (g === 'medium') { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5)); renderer.shadowMap.enabled = true; }
-  else { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.shadowMap.enabled = true; }
+  // Keep phones on a stable GPU budget regardless of the saved desktop preset.
+  // Desktop users retain the existing Low / Medium / High graphics choices.
+  if (isMobileDevice) {
+    renderer.setPixelRatio(1);
+    renderer.shadowMap.enabled = false;
+  } else if (g === 'low') {
+    renderer.setPixelRatio(1);
+    renderer.shadowMap.enabled = false;
+  } else if (g === 'medium') {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.shadowMap.enabled = true;
+  } else {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+  }
 }
 applyGraphics();
 

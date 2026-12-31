@@ -1046,7 +1046,15 @@ function createKingdomBuilding(type,x,z,constructing=false,buildingLevel=1) {
     const sail=new THREE.Mesh(new THREE.PlaneGeometry(2.7,3.4),new THREE.MeshStandardMaterial({color:0xe9dfc6,side:THREE.DoubleSide,roughness:.9}));sail.position.set(0,3.5,8.4);root.add(sail);
     const flag=new THREE.Mesh(new THREE.BoxGeometry(.9,.5,.06),new THREE.MeshStandardMaterial({color:0x9f2438}));flag.position.set(0,5.85,8.4);root.add(flag);
   }
-  root.position.set(x,0,z);root.scale.setScalar(1);root.userData.kingdomBuilding=true;root.userData.timerLabelY=type==='castle'?17.2:type==='harbor'?8:9;root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});worldGroup.add(root);if(type==='farm'){root.userData.actionTarget={kind:'farm',ref:{type:'farm',x,z,mesh:root}};}if(type==='harbor'){root.userData.actionTarget={kind:'harbor',ref:{type:'harbor',x,z,mesh:root}};}if(constructing){const parts=root.children.slice();parts.forEach((part,i)=>{part.visible=i===0;});const timerLabel=createBuildingTimerLabel(root,'BUILDING • 4s');kingdomBuildAnimations.push({mode:'build',mesh:root,parts,elapsed:0,duration:3.2,timerLabel,lastSecond:-1});}return root;
+  root.position.set(x,0,z);root.scale.setScalar(1);root.userData.kingdomBuilding=true;root.userData.timerLabelY=type==='castle'?17.2:type==='harbor'?8:9;root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});worldGroup.add(root);if(type==='farm'){root.userData.actionTarget={kind:'farm',ref:{type:'farm',x,z,mesh:root}};}if(type==='harbor'){root.userData.actionTarget={kind:'harbor',ref:{type:'harbor',x,z,mesh:root}};}if(constructing){const parts=root.children.slice();parts.forEach((part,i)=>{part.visible=i===0;});const timerLabel=createBuildingTimerLabel(root,'BUILDING • 4s');kingdomBuildAnimations.push({mode:'build',mesh:root,parts,elapsed:0,duration:3.2,timerLabel,lastSecond:-1});}
+  // Invisible, tall hit volume makes the complete visible building easy to select,
+  // including the transparent edges and upper part of the supplied 2D castle art.
+  const hitRadius=Math.max(3.2,kingdomBuildingFootprint(type)*0.82);
+  const hitHeight=type==='castle'?22: type==='harbor'?10:9;
+  const hitMaterial=new THREE.MeshBasicMaterial({transparent:true,opacity:0,colorWrite:false,depthWrite:false,side:THREE.DoubleSide});
+  const hitVolume=new THREE.Mesh(new THREE.CylinderGeometry(hitRadius,hitRadius,hitHeight,16),hitMaterial);
+  hitVolume.position.y=hitHeight/2;hitVolume.name='kingdom-building-click-area';hitVolume.userData.kingdomBuildingHitArea=true;root.add(hitVolume);
+  return root;
 }
 function createKingdomFighter(x,z,index,role='knight'){
   const root=new THREE.Group(),armor=new THREE.MeshStandardMaterial({color:role==='archer'?0x426b45:0x9ca3af,metalness:.55,roughness:.42}),dark=new THREE.MeshStandardMaterial({color:0x273449}),gold=new THREE.MeshStandardMaterial({color:0xd6a52b,metalness:.45});
@@ -2073,6 +2081,17 @@ function animate(now) {
     for (const o of [...trees.filter(tree => !tree.felled), ...rocks.filter(rock => !rock.broken), ...obstacles]) {
       const dx = player.position.x - o.x, dz = player.position.z - o.z, d = Math.hypot(dx, dz), minD = o.r + 0.55;
       if (d < minD && d > 0.001) { player.position.x = o.x + (dx / d) * minD; player.position.z = o.z + (dz / d) * minD; }
+    }
+
+    // Buildings are solid obstacles: keep the hero outside their footprint instead of allowing walk-through.
+    for (const building of kingdomBuildings) {
+      if (!building.mesh?.visible || building.destroyed) continue;
+      const radius=Math.max(3.2,kingdomBuildingFootprint(building.type)*0.72)+0.62;
+      const dx=player.position.x-Number(building.x),dz=player.position.z-Number(building.z),distance=Math.hypot(dx,dz);
+      if(distance<radius){
+        if(distance>0.001){player.position.x=Number(building.x)+(dx/distance)*radius;player.position.z=Number(building.z)+(dz/distance)*radius;}
+        else {player.position.x=Number(building.x)+radius;player.position.z=Number(building.z);}
+      }
     }
 
     for (const c of collectibles) {

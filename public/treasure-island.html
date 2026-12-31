@@ -765,7 +765,7 @@ async function loadKnightHero(token) {
     });
     const bounds = new THREE.Box3().setFromObject(model);
     const height = Math.max(0.01,bounds.max.y-bounds.min.y);
-    model.scale.setScalar(2.85/height);
+    model.scale.setScalar(5.0/height);
     const scaled = new THREE.Box3().setFromObject(model);
     model.position.y -= scaled.min.y;
     addKnightEquipment(model);
@@ -943,6 +943,9 @@ function applyCastleLevelVisual(root, level) {
       photo.position.set(0, 0.2, 0);
       photo.scale.set(15.5, 15.5, 1);
       photo.renderOrder = 20;
+      // The large transparent 2D image must not create a huge rectangular click target.
+      // Building selection is handled by the small ground-space hit area below.
+      photo.raycast = function() {};
       root.add(photo);
     } else {
       photo.material.map = texture;
@@ -1066,7 +1069,7 @@ function createKingdomBuilding(type,x,z,constructing=false,buildingLevel=1) {
   root.position.set(x,0,z);root.scale.setScalar(1);root.userData.kingdomBuilding=true;root.userData.timerLabelY=type==='castle'?17.2:type==='harbor'?8:9;root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});worldGroup.add(root);if(type==='farm'){root.userData.actionTarget={kind:'farm',ref:{type:'farm',x,z,mesh:root}};}if(type==='harbor'){root.userData.actionTarget={kind:'harbor',ref:{type:'harbor',x,z,mesh:root}};}if(constructing){const parts=root.children.slice();parts.forEach((part,i)=>{part.visible=i===0;});const timerLabel=createBuildingTimerLabel(root,'BUILDING • 4s');kingdomBuildAnimations.push({mode:'build',mesh:root,parts,elapsed:0,duration:3.2,timerLabel,lastSecond:-1});}
   // Invisible, tall hit volume makes the complete visible building easy to select,
   // including the transparent edges and upper part of the supplied 2D castle art.
-  const hitRadius=Math.max(3.2,kingdomBuildingFootprint(type)*0.82);
+  const hitRadius=type==='castle'?3.6:Math.max(3.2,kingdomBuildingFootprint(type)*0.82);
   const hitHeight=type==='castle'?22: type==='harbor'?10:9;
   const hitMaterial=new THREE.MeshBasicMaterial({transparent:true,opacity:0,colorWrite:false,depthWrite:false,side:THREE.DoubleSide});
   const hitVolume=new THREE.Mesh(new THREE.CylinderGeometry(hitRadius,hitRadius,hitHeight,16),hitMaterial);
@@ -1725,7 +1728,7 @@ canvas.addEventListener('pointerdown', e => {
     for(const candidate of kingdomBuildings){
       if(!candidate.mesh?.visible)continue;
       const distance=Math.hypot(buildingGroundPoint.x-Number(candidate.x),buildingGroundPoint.z-Number(candidate.z));
-      const hitRadius=candidate.type==='castle'?9:Math.max(3.2,kingdomBuildingFootprint(candidate.type)*0.72);
+      const hitRadius=candidate.type==='castle'?3.6:Math.max(3.2,kingdomBuildingFootprint(candidate.type)*0.72);
       if(distance<=hitRadius&&distance<nearestBuildingDistance){selectedBuilding=candidate;nearestBuildingDistance=distance;}
     }
     if(selectedBuilding){e.preventDefault();e.stopPropagation();openBuildingActionMenu(selectedBuilding);return;}

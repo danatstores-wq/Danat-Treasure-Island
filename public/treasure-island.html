@@ -2100,13 +2100,15 @@ function animate(now) {
     pState.velY -= 25 * dt; player.position.y += pState.velY * dt;
     if (player.position.y <= 0) { player.position.y = 0; pState.velY = 0; pState.onGround = true; }
 
-    for (const tree of trees) {
-      if (tree.felled) { tree.group.visible = false; tree.group.traverse(part => { part.visible = false; }); if (tree.stump) tree.stump.visible = false; }
-    }
-    for (const o of [...trees.filter(tree => !tree.felled), ...rocks.filter(rock => !rock.broken), ...obstacles]) {
+    // Felled trees are hidden at the moment they are chopped. Do not traverse
+    // every hidden tree on every animation frame; large islands can contain many.
+    const resolveObstacle = (o) => {
       const dx = player.position.x - o.x, dz = player.position.z - o.z, d = Math.hypot(dx, dz), minD = o.r + 0.55;
       if (d < minD && d > 0.001) { player.position.x = o.x + (dx / d) * minD; player.position.z = o.z + (dz / d) * minD; }
-    }
+    };
+    for (const tree of trees) if (!tree.felled) resolveObstacle(tree);
+    for (const rock of rocks) if (!rock.broken) resolveObstacle(rock);
+    for (const obstacle of obstacles) resolveObstacle(obstacle);
 
     // Buildings are solid obstacles: keep the hero outside their footprint instead of allowing walk-through.
     for (const building of kingdomBuildings) {

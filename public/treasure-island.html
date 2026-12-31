@@ -968,7 +968,7 @@ function createKingdomBuilding(type,x,z,constructing=false,buildingLevel=1) {
     const sail=new THREE.Mesh(new THREE.PlaneGeometry(2.7,3.4),new THREE.MeshStandardMaterial({color:0xe9dfc6,side:THREE.DoubleSide,roughness:.9}));sail.position.set(0,3.5,8.4);root.add(sail);
     const flag=new THREE.Mesh(new THREE.BoxGeometry(.9,.5,.06),new THREE.MeshStandardMaterial({color:0x9f2438}));flag.position.set(0,5.85,8.4);root.add(flag);
   }
-  root.position.set(x,0,z);root.scale.setScalar(1);root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});worldGroup.add(root);if(type==='farm'){root.userData.actionTarget={kind:'farm',ref:{type:'farm',x,z,mesh:root}};}if(type==='harbor'){root.userData.actionTarget={kind:'harbor',ref:{type:'harbor',x,z,mesh:root}};}if(constructing){const parts=root.children.slice();parts.forEach((part,i)=>{part.visible=i===0;});kingdomBuildAnimations.push({mesh:root,parts,elapsed:0,duration:3.2});}return root;
+  root.position.set(x,0,z);root.scale.setScalar(1);root.userData.kingdomBuilding=true;root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});worldGroup.add(root);if(type==='farm'){root.userData.actionTarget={kind:'farm',ref:{type:'farm',x,z,mesh:root}};}if(type==='harbor'){root.userData.actionTarget={kind:'harbor',ref:{type:'harbor',x,z,mesh:root}};}if(constructing){const parts=root.children.slice();parts.forEach((part,i)=>{part.visible=i===0;});kingdomBuildAnimations.push({mesh:root,parts,elapsed:0,duration:3.2});}return root;
 }
 function createKingdomFighter(x,z,index,role='knight'){
   const root=new THREE.Group(),armor=new THREE.MeshStandardMaterial({color:role==='archer'?0x426b45:0x9ca3af,metalness:.55,roughness:.42}),dark=new THREE.MeshStandardMaterial({color:0x273449}),gold=new THREE.MeshStandardMaterial({color:0xd6a52b,metalness:.45});
@@ -1034,6 +1034,37 @@ function openKingdomMenu(){
     });
   },1000);
 }
+function kingdomBuildingFootprint(type){return ({castle:6,house:4,barracks:4,training:5,farm:5,defense_tower:3,wall:5,harbor:5}[type]||4);}
+function kingdomLocationIsValid(type,x,z,movingRecord=null){
+  if(type==='harbor'){const d=Math.hypot(x,z);if(d<41.5||d>43.5){showToast('Choose a clear location along the sandy beach.');return false;}}
+  else if(Math.hypot(x,z)>38||Math.abs(x)>35||Math.abs(z)>35){showToast('Choose a location on the island grass, away from the beach edge.');return false;}
+  const size=kingdomBuildingFootprint(type);
+  for(const other of kingdomSaveList()){if(other===movingRecord)continue;const otherSize=kingdomBuildingFootprint(other.type);if(Math.hypot(x-Number(other.x),z-Number(other.z))<size+otherSize+1.5){showToast('That spot is too close to another building. Choose a clear location.');return false;}}
+  return true;
+}
+function openBuildingActionMenu(building){
+  if(!building)return;paused=true;const title=(building.type||'Building').replace(/_/g,' ').replace(/\\b\\w/g,c=>c.toUpperCase()),level=Math.max(1,Number(building.level)||1);
+  openModal('<div class="world-map-head"><h2>'+title+'</h2><button class="btn secondary" id="building-menu-back">BACK</button></div><p class="hint-text">Level '+level+' • Choose what you want to do with this building.</p><div class="inv-grid"><div class="inv-item"><strong>Upgrade</strong><p class="hint-text">Improve this building to the next level.</p><button class="btn" id="building-upgrade" '+(level>=7?'disabled':'')+'>UPGRADE • '+(30*level)+' COINS</button></div><div class="inv-item"><strong>Move</strong><p class="hint-text">Choose another valid location on the island.</p><button class="btn secondary" id="building-move">MOVE BUILDING</button></div><div class="inv-item"><strong>Demolish</strong><p class="hint-text">Permanently remove this building.</p><button class="btn secondary" id="building-demolish" style="background:#713b32;color:white">DEMOLISH</button></div></div>');
+  document.getElementById('building-menu-back').onclick=()=>closeModal();
+  document.getElementById('building-upgrade').onclick=()=>{const list=kingdomSaveList(),i=list.findIndex(b=>b.type===building.type&&Math.abs(Number(b.x)-building.x)<.1&&Math.abs(Number(b.z)-building.z)<.1);if(i>=0)upgradeKingdomBuilding(i);};
+  document.getElementById('building-move').onclick=()=>beginKingdomMove(building);
+  document.getElementById('building-demolish').onclick=()=>confirmKingdomDemolition(building);
+}
+function beginKingdomMove(building){
+  const saved=kingdomSaveList().find(b=>b.type===building.type&&Math.abs(Number(b.x)-building.x)<.1&&Math.abs(Number(b.z)-building.z)<.1);if(!saved){showToast('Could not find this building in the saved kingdom.');return;}
+  pendingKingdomBuild={mode:'move',type:building.type,cost:{label:building.type.replace(/_/g,' ')},building,saved};
+  closeModal();paused=false;showToast('Tap a new valid location for your building. Tap CANCEL MOVE to keep its current location.');
+  const old=document.getElementById('build-placement-cancel');if(old)old.remove();const cancel=document.createElement('button');cancel.id='build-placement-cancel';cancel.className='btn secondary';cancel.textContent='CANCEL MOVE';cancel.style.cssText='position:absolute;z-index:30;left:50%;top:calc(env(safe-area-inset-top,0px) + 82px);transform:translateX(-50%);min-height:46px;background:#713b32;color:white';document.body.appendChild(cancel);cancel.onclick=()=>{cancelKingdomPlacement();showToast('Move cancelled. Building stayed in its original location.');};
+}
+function confirmKingdomDemolition(building){
+  openModal('<div class="world-map-head"><h2>Demolish building?</h2></div><p class="hint-text">Warning: this will permanently remove the '+building.type.replace(/_/g,' ')+' from this island. This action cannot be undone.</p><div class="modal-footer"><button class="btn secondary" id="demolish-cancel">KEEP BUILDING</button><button class="btn" id="demolish-confirm" style="background:#713b32">YES, DEMOLISH</button></div>');
+  document.getElementById('demolish-cancel').onclick=()=>openBuildingActionMenu(building);
+  document.getElementById('demolish-confirm').onclick=()=>{const list=kingdomSaveList(),i=list.findIndex(b=>b.type===building.type&&Math.abs(Number(b.x)-building.x)<.1&&Math.abs(Number(b.z)-building.z)<.1),liveIndex=kingdomBuildings.indexOf(building);if(i<0||liveIndex<0){showToast('Building could not be found.');closeModal();return;}list.splice(i,1);const live=kingdomBuildings.splice(liveIndex,1)[0];if(live.mesh?.parent)live.mesh.parent.remove(live.mesh);persistSave();updateHUD();closeModal();showToast('Building demolished.');};
+}
+function placeMovedKingdomBuilding(pending,x,z){
+  if(!kingdomLocationIsValid(pending.type,x,z,pending.saved))return false;
+  pending.saved.x=x;pending.saved.z=z;pending.building.x=x;pending.building.z=z;pending.building.mesh.position.set(x,0,z);persistSave();updateHUD();showToast('Building moved to its new location.');return true;
+}
 function upgradeKingdomBuilding(index){
   const list=kingdomSaveList(),record=list[index];if(!record)return;
   const level=Math.max(1,Math.min(7,Number(record.level)||1)),cost=30*level;
@@ -1057,15 +1088,7 @@ function buildKingdomStructure(type,cost,x,z){
   const list=kingdomSaveList();
   if(!['house','wall','defense_tower','farm'].includes(type)&&list.some(b=>b.type===type)){showToast('Only one '+cost.label+' can be built on each island.');return;}
   if((save.wood||0)<cost.wood||(save.stones||0)<cost.stones||(save.coins||0)<cost.coins){showToast('Not enough resources to build '+cost.label+'.');return;}
-  const footprint={castle:6,house:4,barracks:4,training:5,farm:5,defense_tower:3,wall:5,harbor:5}[type]||4;
-  const existing=list;
-  const clear=existing.every(b=>{
-    const other=({castle:6,house:4,barracks:4,training:5,farm:5,defense_tower:3,wall:5,harbor:5}[b.type]||4);
-    return Math.hypot(x-b.x,z-b.z)>=footprint+other+1.5;
-  });
-  if(!clear){showToast('That spot is too close to another building. Choose a clear location.');return false;}
-  if(type==='harbor'){const beachDistance=Math.hypot(x,z);if(beachDistance<41.5||beachDistance>43.5){showToast('Choose any clear spot along the sandy shoreline around the island.');return false;}}
-  if(type!=='harbor'&&(Math.hypot(x,z)>38||Math.abs(x)>35||Math.abs(z)>35)){showToast('Choose a location on the island grass, away from the beach edge.');return false;}
+  if(!kingdomLocationIsValid(type,x,z))return false;
   save.wood-=cost.wood;save.stones-=cost.stones;save.coins-=cost.coins;
   if(type==='farm'&&!save.farmReadyAt)save.farmReadyAt={};
   const record={type,x,z,level:1,hp:100};list.push(record);
@@ -1518,12 +1541,14 @@ function setTouchMoveTarget(e) {
 canvas.addEventListener('pointerdown', e => {
   if (!playing) return;
   if(pendingKingdomBuild){
-    e.preventDefault();
-    const rect=canvas.getBoundingClientRect();movePointer.x=((e.clientX-rect.left)/rect.width)*2-1;movePointer.y=-((e.clientY-rect.top)/rect.height)*2+1;moveRaycaster.setFromCamera(movePointer,camera);
+    e.preventDefault();const rect=canvas.getBoundingClientRect();movePointer.x=((e.clientX-rect.left)/rect.width)*2-1;movePointer.y=-((e.clientY-rect.top)/rect.height)*2+1;moveRaycaster.setFromCamera(movePointer,camera);
     const groundPoint=new THREE.Vector3();if(!moveRaycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),groundPoint)){showToast('Choose a visible ground location.');return;}
-    const {type,cost}=pendingKingdomBuild,x=THREE.MathUtils.clamp(groundPoint.x,-46,46),z=THREE.MathUtils.clamp(groundPoint.z,-46,46);
-    if(buildKingdomStructure(type,cost,x,z)){cancelKingdomPlacement();}return;
+    const pending=pendingKingdomBuild,x=THREE.MathUtils.clamp(groundPoint.x,-46,46),z=THREE.MathUtils.clamp(groundPoint.z,-46,46);
+    if(pending.mode==='move'){if(placeMovedKingdomBuilding(pending,x,z))cancelKingdomPlacement();}else if(buildKingdomStructure(pending.type,pending.cost,x,z)){cancelKingdomPlacement();}return;
   }
+  const selectRect=canvas.getBoundingClientRect();movePointer.x=((e.clientX-selectRect.left)/selectRect.width)*2-1;movePointer.y=-((e.clientY-selectRect.top)/selectRect.height)*2+1;moveRaycaster.setFromCamera(movePointer,camera);
+  const buildingHit=moveRaycaster.intersectObjects(worldGroup.children,true).find(h=>{let o=h.object;while(o&&o!==worldGroup){if(o.userData?.kingdomBuilding)return true;o=o.parent;}return false;});
+  if(buildingHit){let o=buildingHit.object;while(o&&o!==worldGroup&&!o.userData?.kingdomBuilding)o=o.parent;const building=kingdomBuildings.find(b=>b.mesh===o);if(building){e.preventDefault();openBuildingActionMenu(building);return;}}
   if(paused)return;
   if (e.pointerType === 'touch' || e.pointerType === 'pen') {
     activeTouchPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});

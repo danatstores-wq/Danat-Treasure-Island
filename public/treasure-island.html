@@ -723,7 +723,7 @@ function addKnightEquipment(model) {
 }
 async function loadKnightHero(token) {
   try {
-    const gltf = await heroLoader.loadAsync('./images/treasure-island/hero/danat-hero.glb');
+    const gltf = await heroLoader.loadAsync('./images/treasure-island/hero/animatedKnightInPlateArmour.glb');
     if (token !== heroLoadToken) return;
     const model = gltf.scene;
     // Preserve the source knight's original materials and texture maps.
@@ -913,9 +913,11 @@ function applyCastleLevelVisual(root, level) {
   });
   const photo = new THREE.Sprite(material);
   photo.name = 'castle-level-photo';
-  photo.position.set(0, 6.2, 0);
-  photo.scale.set(12.5, 12.5, 1);
-  photo.renderOrder = 5;
+  photo.position.set(0, 5.0, 0);
+  photo.scale.set(15.5, 15.5, 1);
+  photo.renderOrder = 20;
+  photo.material.depthTest = false;
+  photo.material.needsUpdate = true;
   root.add(photo);
 }
 function createKingdomBuilding(type,x,z,constructing=false,buildingLevel=1) {
@@ -1459,8 +1461,17 @@ function spawnCollectible(type, x, z) {
     backFace.position.z = -0.071; backFace.rotation.y = Math.PI; coin.add(backFace);
     // Lay the coin flat so its Danat logo face points upward and is readable.
     coin.rotation.x = -Math.PI / 2;
-    coin.scale.setScalar(1.2);
-    coin.traverse(part => { if (part.isMesh) part.castShadow = true; });
+    coin.scale.setScalar(1.45);
+    coin.traverse(part => {
+      if (part.isMesh) {
+        part.castShadow = true;
+        part.renderOrder = 12;
+        if (part.material && part !== edge) {
+          part.material.depthTest = false;
+          part.material.needsUpdate = true;
+        }
+      }
+    });
     m = coin;
   } else {
     const geo = type === 'gem' ? new THREE.OctahedronGeometry(0.5) : new THREE.DodecahedronGeometry(0.75);
@@ -1541,9 +1552,19 @@ function setTouchMoveTarget(e) {
 canvas.addEventListener('pointerdown', e => {
   if (!playing) return;
   if(pendingKingdomBuild){
-    e.preventDefault();const rect=canvas.getBoundingClientRect();movePointer.x=((e.clientX-rect.left)/rect.width)*2-1;movePointer.y=-((e.clientY-rect.top)/rect.height)*2+1;moveRaycaster.setFromCamera(movePointer,camera);
-    const groundPoint=new THREE.Vector3();if(!moveRaycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),groundPoint)){showToast('Choose a visible ground location.');return;}
-    const pending=pendingKingdomBuild,x=THREE.MathUtils.clamp(groundPoint.x,-46,46),z=THREE.MathUtils.clamp(groundPoint.z,-46,46);
+    e.preventDefault();e.stopPropagation();
+    const rect=renderer.domElement.getBoundingClientRect();
+    movePointer.x=((e.clientX-rect.left)/rect.width)*2-1;
+    movePointer.y=-((e.clientY-rect.top)/rect.height)*2+1;
+    moveRaycaster.setFromCamera(movePointer,camera);
+    const groundPoint=new THREE.Vector3();
+    const islandGround=new THREE.Plane(new THREE.Vector3(0,1,0),0);
+    if(!moveRaycaster.ray.intersectPlane(islandGround,groundPoint)||!Number.isFinite(groundPoint.x)||!Number.isFinite(groundPoint.z)){
+      showToast('Tap a visible spot on the island to place the building.');return;
+    }
+    const pending=pendingKingdomBuild;
+    const x=THREE.MathUtils.clamp(groundPoint.x,-46,46);
+    const z=THREE.MathUtils.clamp(groundPoint.z,-46,46);
     if(pending.mode==='move'){if(placeMovedKingdomBuilding(pending,x,z))cancelKingdomPlacement();}else if(buildKingdomStructure(pending.type,pending.cost,x,z)){cancelKingdomPlacement();}return;
   }
   const selectRect=canvas.getBoundingClientRect();movePointer.x=((e.clientX-selectRect.left)/selectRect.width)*2-1;movePointer.y=-((e.clientY-selectRect.top)/selectRect.height)*2+1;moveRaycaster.setFromCamera(movePointer,camera);

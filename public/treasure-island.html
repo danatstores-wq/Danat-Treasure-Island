@@ -723,7 +723,7 @@ function addKnightEquipment(model) {
 }
 async function loadKnightHero(token) {
   try {
-    const gltf = await heroLoader.loadAsync('./images/treasure-island/hero/animatedKnightInPlateArmour.glb');
+    const gltf = await heroLoader.loadAsync('./images/treasure-island/hero/danat-hero.glb');
     if (token !== heroLoadToken) return;
     const model = gltf.scene;
     // Preserve the source knight's original materials and texture maps.
@@ -1568,8 +1568,19 @@ canvas.addEventListener('pointerdown', e => {
     if(pending.mode==='move'){if(placeMovedKingdomBuilding(pending,x,z))cancelKingdomPlacement();}else if(buildKingdomStructure(pending.type,pending.cost,x,z)){cancelKingdomPlacement();}return;
   }
   const selectRect=canvas.getBoundingClientRect();movePointer.x=((e.clientX-selectRect.left)/selectRect.width)*2-1;movePointer.y=-((e.clientY-selectRect.top)/selectRect.height)*2+1;moveRaycaster.setFromCamera(movePointer,camera);
-  const buildingHit=moveRaycaster.intersectObjects(worldGroup.children,true).find(h=>{let o=h.object;while(o&&o!==worldGroup){if(o.userData?.kingdomBuilding)return true;o=o.parent;}return false;});
-  if(buildingHit){let o=buildingHit.object;while(o&&o!==worldGroup&&!o.userData?.kingdomBuilding)o=o.parent;const building=kingdomBuildings.find(b=>b.mesh===o);if(building){e.preventDefault();openBuildingActionMenu(building);return;}}
+  // Building menus are selected by a tight ground-space footprint, not by the
+  // large visual/photo sprite or any nearby ray intersection.
+  const buildingGroundPoint=new THREE.Vector3();
+  if(moveRaycaster.ray.intersectPlane(groundPlane,buildingGroundPoint)){
+    let selectedBuilding=null,nearestBuildingDistance=Infinity;
+    for(const candidate of kingdomBuildings){
+      if(!candidate.mesh?.visible)continue;
+      const distance=Math.hypot(buildingGroundPoint.x-Number(candidate.x),buildingGroundPoint.z-Number(candidate.z));
+      const hitRadius=Math.max(2.0,kingdomBuildingFootprint(candidate.type)*0.58);
+      if(distance<=hitRadius&&distance<nearestBuildingDistance){selectedBuilding=candidate;nearestBuildingDistance=distance;}
+    }
+    if(selectedBuilding){e.preventDefault();openBuildingActionMenu(selectedBuilding);return;}
+  }
   if(paused)return;
   if (e.pointerType === 'touch' || e.pointerType === 'pen') {
     activeTouchPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
